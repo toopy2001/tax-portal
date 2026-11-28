@@ -188,6 +188,10 @@
   .dchip.k-발급{background:var(--ok-soft);color:var(--ok)} .dchip.k-안내{background:var(--gray-soft);color:var(--mute)}
   .dsep{font-size:11.5px;color:var(--mute);margin:0 6px 0 4px;white-space:nowrap}
   @media (max-width:900px){ .drow{grid-template-columns:1fr;gap:2px} }
+  .dmb{margin-left:6px;font:inherit;font-size:11px;font-weight:600;color:var(--mute);background:none;border:1px solid var(--line);border-radius:999px;padding:0 7px;cursor:pointer;vertical-align:1px}
+  .dmb:hover,.dmb.on{color:var(--accent);border-color:var(--accent)}
+  .dmore{grid-column:1/-1;margin:2px 0 0;padding:8px 12px 8px 26px;background:var(--head);border-radius:8px;font-size:12.5px;line-height:1.65}
+  .dmore li{margin:1px 0} .dmore .k{font-size:11px;color:var(--mute);margin-left:4px} .dmore .nt{color:var(--mute)}
   /* 서류: 업무별 접고 펼치기 */
   .dbar{display:flex;justify-content:flex-end;gap:6px;margin:-4px 0 10px}
   .dbar button{border:1px solid var(--line);background:var(--panel);color:var(--mute);font:600 12.5px inherit;padding:5px 11px;border-radius:6px;cursor:pointer}
@@ -507,7 +511,7 @@
       </div>
     </div>
 
-    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-11-28 (기본 목록 최신화)</footer>
+    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-11-29 (서식·서류 설명 펼치기)</footer>
   </main>
 </div>
 
@@ -782,11 +786,13 @@ function renderDocs(q, SRC){
     return link ? `<a class="dchip k-${esc(d[2]||"안내")}" href="${esc(link)}" title="${esc(tip)}" ${local?`download="${esc(d[1].replace(/[\\/:*?"<>|\[\]]/g,"").trim())}.docx"`:ext}>${name}${local?" ⬇":""}</a>`
                 : `<span class="dchip k-${esc(d[2]||"안내")}" title="${esc(tip)}">${name}</span>`;
   };
-  let html='<div class="panel"><div class="dlegend"><span class="dchip k-서식">서식</span><span class="dchip k-첨부">첨부</span><span class="dchip k-발급">발급</span><span class="dchip k-안내">안내</span><span class="hint">눌러서 열기 · 마우스를 올리면 설명</span></div>';
+  let html='<div class="panel"><div class="dlegend"><span class="dchip k-서식">서식</span><span class="dchip k-첨부">첨부</span><span class="dchip k-발급">발급</span><span class="dchip k-안내">안내</span><span class="hint">눌러서 열기 · 「설명」을 누르면 서류별 비고</span></div>';
   for(const [g,list] of groups){
     const isEx=d=>/^예외/.test(d[6]||"");
     const base=list.filter(d=>!isEx(d)), ex=list.filter(isEx);
-    html+=`<div class="drow"><div class="dg">${esc(g)}</div><div class="dl">${base.map(chip).join("")}${ex.length?`<span class="dsep">경우에 따라</span>${ex.map(chip).join("")}`:""}</div></div>`;
+    const open = DOCS_OPEN.has(g);
+    const more = open ? `<ul class="dmore">${[...base,...ex].map(d=>{ const nt=[d[6], d[3], d[4]].filter(Boolean).join(" · "); return `<li><b>${esc(d[1])}</b><span class="k">${esc(d[2]||"")}</span>${nt?` <span class="nt">— ${esc(nt)}</span>`:""}</li>`; }).join("")}</ul>` : "";
+    html+=`<div class="drow"><div class="dg">${esc(g)}<button type="button" class="dmb ${open?"on":""}" data-dmore="${esc(g)}" title="서류별 비고·서식 근거·받는 곳 펼치기 (휴대폰에서 설명 보기)">설명 ${open?"▴":"▾"}</button></div><div class="dl">${base.map(chip).join("")}${ex.length?`<span class="dsep">경우에 따라</span>${ex.map(chip).join("")}`:""}</div>${more}</div>`;
   }
   return html+"</div>";
 }
@@ -795,6 +801,11 @@ document.addEventListener("toggle", e=>{
   if(document.getElementById("q").value.trim()) return;
   el.open ? DOCS_OPEN.add(el.dataset.g) : DOCS_OPEN.delete(el.dataset.g); saveDocsOpen();
 }, true);
+document.addEventListener("click", e=>{   // 서식·서류 업무별 「설명」 펼치기·접기 (펼친 업무는 이 브라우저에 기억)
+  const b=e.target.closest && e.target.closest("[data-dmore]"); if(!b) return;
+  const g=b.dataset.dmore; DOCS_OPEN.has(g)?DOCS_OPEN.delete(g):DOCS_OPEN.add(g); saveDocsOpen();
+  render();
+});
 document.addEventListener("click", e=>{
   const b=e.target.closest && e.target.closest("[data-docs]"); if(!b) return;
   const open=b.dataset.docs==="open";
