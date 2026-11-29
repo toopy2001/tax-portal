@@ -119,6 +119,13 @@
   .dcopy{position:absolute;top:18px;right:20px;padding:5px 10px;border:1px solid var(--line);background:#fff;color:var(--mute);border-radius:7px;font-family:inherit;font-weight:600;font-size:12px;cursor:pointer}
   .dcopy:hover{color:var(--ink);border-color:var(--ink)}
   .dcopy.ok{color:#0a7a45;border-color:#0a7a45}
+  .drel{margin-top:10px}
+  .drel button{padding:4px 10px;border:1px solid #cfe0ff;background:#f3f7ff;color:#1d4ed8;border-radius:999px;font-family:inherit;font-weight:600;font-size:12px;cursor:pointer}
+  .drel button:hover{border-color:#1d4ed8}
+  .drow{scroll-margin-top:16px}
+  @media (max-width:900px){ .drow{scroll-margin-top:130px} }
+  .drow.flash{animation:dflash 1.6s ease-out}
+  @keyframes dflash{0%,40%{background:#fff7d6}100%{background:transparent}}
   .d-head p{margin:4px 0 10px;color:var(--mute);font-size:13.5px}
   .d-head .m{display:flex;gap:5px;flex-wrap:wrap}
   .d-sec{padding:6px 24px 18px}
@@ -511,7 +518,7 @@
       </div>
     </div>
 
-    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-11-29 (서식·서류 설명 펼치기)</footer>
+    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-11-30 (절차 → 필요 서류 바로가기)</footer>
   </main>
 </div>
 
@@ -738,6 +745,21 @@ function procText(p){   // 상세 화면을 그대로 텍스트로 (번호 순�
   labs.forEach(l=>p.steps.filter(x=>x[3]===l).forEach(s=>out.push((LAB_NAME[l]||l)+": "+line(s))));
   return out.join("\n");
 }
+/* 절차 이름과 비슷한 서식·서류 업무 찾기 (괄호·공백·기호 빼고 포함 관계 또는 글자쌍 유사도 0.6 이상) */
+function normName(t){ return String(t||"").replace(/\(.*?\)/g,"").replace(/[\s·—\-,]/g,""); }
+function docGroupFor(name){
+  const a=normName(name); if(!a) return null;
+  const bg=t=>{ const o=[]; for(let i=0;i<t.length-1;i++) o.push(t.slice(i,i+2)); return o; };
+  const A=bg(a); let best=null, bs=0;
+  for(const g of new Set((DATA.docs||[]).map(d=>d[0]).filter(Boolean))){
+    const b=normName(g); if(!b) continue;
+    let sc;
+    if(a===b||(b.length>=4&&a.includes(b))) sc=1;
+    else { const B=bg(b), pool=[...B]; let c=0; A.forEach(x=>{ const i=pool.indexOf(x); if(i>=0){ c++; pool.splice(i,1); } }); sc=2*c/(A.length+B.length||1); }
+    if(sc>bs){ bs=sc; best=g; }
+  }
+  return bs>=0.6 ? best : null;
+}
 function renderProcs(q, SRC){
   SRC = SRC || [];
   const match=p=>!q||(p.n+p.d+p.steps.map(s=>s.join(" ")).join(" ")).toLowerCase().includes(q);
@@ -764,8 +786,14 @@ function renderProcs(q, SRC){
   }
   return `<div class="md">
     <div class="panel mlist"><div class="panel-h">목록 <span class="n">${list.length}</span></div>${items}</div>
-    <div class="panel detail" id="detail"><div class="d-head"><button class="dcopy" data-copy title="이 절차를 텍스트로 복사 (메모·메신저 붙여넣기용)">복사</button><h2>${esc(p.n)}</h2>${p.d?`<p>${esc(p.d)}</p>`:""}</div>${body}</div>
+    <div class="panel detail" id="detail"><div class="d-head"><button class="dcopy" data-copy title="이 절차를 텍스트로 복사 (메모·메신저 붙여넣기용)">복사</button><h2>${esc(p.n)}</h2>${p.d?`<p>${esc(p.d)}</p>`:""}${relDocs(p)}</div>${body}</div>
   </div>`;
+}
+
+function relDocs(p){   // 상세 제목 아래 「📄 필요 서류 n」 — 누르면 서식·서류 메뉴의 그 업무로 이동해 설명 펼침
+  const g=docGroupFor(p.n); if(!g) return "";
+  const n=(DATA.docs||[]).filter(d=>d[0]===g).length;
+  return `<div class="drel"><button type="button" data-docg="${esc(g)}" title="서식·서류 메뉴에서 「${esc(g)}」 보기">📄 필요 서류 ${n} · ${esc(g)} ›</button></div>`;
 }
 
 /* ---------- 서류 ---------- */
@@ -792,7 +820,7 @@ function renderDocs(q, SRC){
     const base=list.filter(d=>!isEx(d)), ex=list.filter(isEx);
     const open = DOCS_OPEN.has(g);
     const more = open ? `<ul class="dmore">${[...base,...ex].map(d=>{ const nt=[d[6], d[3], d[4]].filter(Boolean).join(" · "); return `<li><b>${esc(d[1])}</b><span class="k">${esc(d[2]||"")}</span>${nt?` <span class="nt">— ${esc(nt)}</span>`:""}</li>`; }).join("")}</ul>` : "";
-    html+=`<div class="drow"><div class="dg">${esc(g)}<button type="button" class="dmb ${open?"on":""}" data-dmore="${esc(g)}" title="서류별 비고·서식 근거·받는 곳 펼치기 (휴대폰에서 설명 보기)">설명 ${open?"▴":"▾"}</button></div><div class="dl">${base.map(chip).join("")}${ex.length?`<span class="dsep">경우에 따라</span>${ex.map(chip).join("")}`:""}</div>${more}</div>`;
+    html+=`<div class="drow" data-g="${esc(g)}"><div class="dg">${esc(g)}<button type="button" class="dmb ${open?"on":""}" data-dmore="${esc(g)}" title="서류별 비고·서식 근거·받는 곳 펼치기 (휴대폰에서 설명 보기)">설명 ${open?"▴":"▾"}</button></div><div class="dl">${base.map(chip).join("")}${ex.length?`<span class="dsep">경우에 따라</span>${ex.map(chip).join("")}`:""}</div>${more}</div>`;
   }
   return html+"</div>";
 }
@@ -858,6 +886,14 @@ document.getElementById("list").addEventListener("click",e=>{
     const done=ok=>{ cp.textContent=ok?"복사됨 ✓":"복사 실패"; cp.classList.toggle("ok",ok); setTimeout(()=>{ cp.textContent="복사"; cp.classList.remove("ok"); },1600); };
     const fallback=()=>{ try{ const t=document.createElement("textarea"); t.value=txt; t.style.position="fixed"; t.style.opacity="0"; document.body.appendChild(t); t.select(); const ok=document.execCommand("copy"); t.remove(); done(ok); }catch(err){ done(false); } };
     if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(txt).then(()=>done(true),fallback); else fallback();
+    return;
+  }
+  const dg=e.target.closest("[data-docg]");
+  if(dg){
+    const g=dg.dataset.docg; document.getElementById("q").value=""; DOCS_OPEN.add(g); saveDocsOpen();
+    const dm=MENU.find(m=>m.type==="docs"); if(!dm) return; go(dm.id);
+    const row=[...document.querySelectorAll(".drow")].find(r=>r.dataset.g===g);
+    if(row){ row.scrollIntoView({block:"start"}); row.classList.add("flash"); setTimeout(()=>row.classList.remove("flash"),1700); }
     return;
   }
   const it=e.target.closest(".mitem");
