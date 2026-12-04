@@ -268,6 +268,8 @@
   .tdate{font-size:12.5px;color:var(--mute);font-variant-numeric:tabular-nums}
   .ttxt{font-weight:600;font-size:14px}
   .ttxt span{font-weight:400;color:var(--mute);font-size:12.5px;margin-left:6px}
+  .tproc{margin-left:8px;padding:1px 8px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--mute);font-size:12px;font-weight:500;cursor:pointer;vertical-align:1px}
+  .tproc:hover{color:var(--ink,#111);border-color:var(--gold)}
   .todo.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-left:none;overflow:hidden}
   .todo.two .tcol{min-width:0}
   .todo.two .tcol.mine{border-left:4px solid var(--gold)}
@@ -530,7 +532,7 @@
       </div>
     </div>
 
-    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-04 (할 일 없을 때 신고기한만 표시)</footer>
+    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-05 (신고기한 → 업무 절차 바로가기)</footer>
   </main>
 </div>
 
@@ -1738,6 +1740,16 @@ function lawDeadlines(days){   // 앞으로 days일 안의 신고기한 (토·�
 }
 /* 홈페이지 체크(완료 표시)·삭제(목록에서 지움): 이 브라우저에 저장 */
 const TODO_DONE_KEY="todoDone", TODO_DEL_KEY="todoDel";
+/* 신고기한 → 같은 업무 절차 찾기: 절차명(괄호 빼고)의 핵심 낱말이 모두 기한 문구에 있을 때만 (예: 「원천세」 → 원천세 신고 (매월), 2026-12-05) */
+const PROC_GENERIC=new Set(["신고","계산","구하기","신청","항목","확인","납부"]);
+function procForDeadline(t){
+  const txt=String(t||"");
+  const hit=(DATA.procs||[]).find(p=>{
+    const w=p.n.replace(/\(.*?\)/g," ").split(/[\s·]+/).filter(x=>x&&!PROC_GENERIC.has(x));
+    return w.length && w.every(x=>txt.includes(x));
+  });
+  return hit ? hit.n : "";
+}
 function lsMap(key){ try{ return JSON.parse(localStorage.getItem(key)||"{}")||{}; }catch(e){ return {}; } }
 function lsSave(key,m){ try{ localStorage.setItem(key, JSON.stringify(m)); }catch(e){} }
 const todoKey = x => `${x.d.getFullYear()}-${x.d.getMonth()+1}-${x.d.getDate()}|${x.t}`;
@@ -1761,12 +1773,13 @@ function renderTodo(){
     const lab = diff===0?"오늘":diff>0?`D-${diff}`:`${-diff}일 지남`;
     const cls = diff<=1?"urgent":diff<=7?"soon":"";
     const ck = x.k ? `<button class="tck" data-k="${esc(x.k)}" title="${x.at?"완료 취소":"완료 표시"}" aria-label="완료">${x.at?"✓":""}</button>` : "";
-    return `<li class="${x.at?"tdone":""}">${ck}<span class="dday ${cls}">${lab}</span><span class="tdate">${x.d.getMonth()+1}.${x.d.getDate()} (${W[x.d.getDay()]})</span><span class="ttxt">${esc(x.t)}${x.m?`<span>${esc(x.m)}</span>`:""}</span>${x.k?`<button class="tdel" data-k="${esc(x.k)}" title="목록에서 삭제" aria-label="삭제">✕</button>`:""}</li>`;
+    return `<li class="${x.at?"tdone":""}">${ck}<span class="dday ${cls}">${lab}</span><span class="tdate">${x.d.getMonth()+1}.${x.d.getDate()} (${W[x.d.getDay()]})</span><span class="ttxt">${esc(x.t)}${x.m?`<span>${esc(x.m)}</span>`:""}${x.law&&procForDeadline(x.t)?`<button type="button" class="tproc" data-proc="${esc(procForDeadline(x.t))}" title="업무 절차 「${esc(procForDeadline(x.t))}」 보기">절차 ›</button>`:""}</span>${x.k?`<button class="tdel" data-k="${esc(x.k)}" title="목록에서 삭제" aria-label="삭제">✕</button>`:""}</li>`;
   };
   const col=(title,cls,list,hint,empty)=>`<div class="tcol ${cls}"><div class="todo-h">${title} <span class="n">${list.filter(x=>!x.at).length}</span><small>${hint}</small></div><ul>${list.length?list.map(li).join(""):`<li class="tempty">${empty}</li>`}</ul></div>`;
   box.innerHTML=`<div class="todo two${solo?" solo":""}">${solo?"":col("📌 내 할 일","mine",mine,"□ 완료 표시 · ✕ 삭제","등록된 할 일이 없어요")}${col("🗓 다가오는 신고기한","law",law,"2주 안 · 주말이면 다음 월요일","2주 안에 신고기한이 없어요")}</div>`;
   box.querySelectorAll(".tck").forEach(b=>b.onclick=()=>toggleTodo(b.dataset.k));
   box.querySelectorAll(".tdel").forEach(b=>b.onclick=()=>deleteTodo(b.dataset.k));
+  box.querySelectorAll(".tproc").forEach(b=>b.onclick=()=>{ sel.procs=b.dataset.proc; store.set("taxSel",sel); document.getElementById("q").value=""; go("procs"); });
 }
 
 async function loadSheets(){
