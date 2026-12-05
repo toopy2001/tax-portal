@@ -121,6 +121,9 @@
   .dcopy{position:absolute;top:18px;right:20px;padding:5px 10px;border:1px solid var(--line);background:#fff;color:var(--mute);border-radius:7px;font-family:inherit;font-weight:600;font-size:12px;cursor:pointer}
   .dcopy:hover{color:var(--ink);border-color:var(--ink)}
   .dcopy.ok{color:#0a7a45;border-color:#0a7a45}
+  .dback{display:none;position:absolute;top:18px;right:76px;padding:5px 10px;border:1px solid var(--line);background:#fff;color:var(--mute);border-radius:7px;font-family:inherit;font-weight:600;font-size:12px;cursor:pointer}
+  .dback:hover{color:var(--ink);border-color:var(--ink)}
+  @media (max-width:900px){ #detail,.mlist{scroll-margin-top:124px} .dback{display:inline-block} .d-head h2{padding-right:128px} }
   .drel{margin-top:10px}
   .drel button{padding:4px 10px;border:1px solid #cfe0ff;background:#f3f7ff;color:#1d4ed8;border-radius:999px;font-family:inherit;font-weight:600;font-size:12px;cursor:pointer}
   .drel button:hover{border-color:#1d4ed8}
@@ -532,7 +535,7 @@
       </div>
     </div>
 
-    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-05 (신고기한 → 업무 절차 바로가기)</footer>
+    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-06 (휴대폰 절차 제목 가림 수정 · ↑ 목록 버튼)</footer>
   </main>
 </div>
 
@@ -806,7 +809,7 @@ function renderProcs(q, SRC){
   }
   return `<div class="md">
     <div class="panel mlist"><div class="panel-h">목록 <span class="n">${list.length}</span></div>${items}</div>
-    <div class="panel detail" id="detail"><div class="d-head"><button class="dcopy" data-copy title="이 절차를 텍스트로 복사 (메모·메신저 붙여넣기용)">복사</button><h2>${esc(p.n)}</h2>${p.d?`<p>${esc(p.d)}</p>`:""}${relDocs(p)}</div>${body}</div>
+    <div class="panel detail" id="detail"><div class="d-head"><button class="dback" data-back title="목록으로 올라가기">↑ 목록</button><button class="dcopy" data-copy title="이 절차를 텍스트로 복사 (메모·메신저 붙여넣기용)">복사</button><h2>${esc(p.n)}</h2>${p.d?`<p>${esc(p.d)}</p>`:""}${relDocs(p)}</div>${body}</div>
   </div>`;
 }
 
@@ -908,6 +911,7 @@ document.getElementById("list").addEventListener("click",e=>{
     if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(txt).then(()=>done(true),fallback); else fallback();
     return;
   }
+  if(e.target.closest("[data-back]")){ const ml=document.querySelector(".mlist"); if(ml) ml.scrollIntoView({behavior:"smooth",block:"start"}); return; }
   const dg=e.target.closest("[data-docg]");
   if(dg){
     const g=dg.dataset.docg; document.getElementById("q").value=""; DOCS_OPEN.add(g); saveDocsOpen();
