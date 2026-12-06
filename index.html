@@ -16,7 +16,7 @@
   }
   *{box-sizing:border-box}
   html,body{margin:0}
-  body{font-family:Pretendard,"Noto Sans KR",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5;font-size:14px;-webkit-font-smoothing:antialiased}
+  body{font-family:Pretendard,"Noto Sans KR",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5;font-size:14px;-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:break-word}
   a{color:inherit}
   .hidden{display:none!important}
   .app{display:grid;grid-template-columns:244px minmax(0,1fr);min-height:100vh}
@@ -68,7 +68,7 @@
   .subtab.on{background:var(--ink);border-color:var(--ink);color:#fff}
 
   .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:16px;overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.04)}
-  .panel-h{display:flex;align-items:center;gap:8px;padding:11px 18px;border-bottom:1px solid var(--line);background:var(--head);font-weight:700;font-size:13.5px}
+  .panel-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:11px 18px;border-bottom:1px solid var(--line);background:var(--head);font-weight:700;font-size:13.5px}
   .panel-h .n{font-size:11.5px;font-weight:500;color:var(--mute);background:var(--panel);border:1px solid var(--line);padding:0 7px;border-radius:999px}
   .empty{color:var(--mute);padding:40px 0;text-align:center}
   .xhit{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 12px;font-size:13px;color:var(--mute)}
@@ -545,7 +545,7 @@
       </div>
     </div>
 
-    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-06 (자료 1차 검토 개인·법인 구분 + 통장)</footer>
+    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-07 (한글 낱말 단위 줄바꿈)</footer>
   </main>
 </div>
 
