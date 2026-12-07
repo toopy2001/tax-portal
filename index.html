@@ -319,6 +319,12 @@
   .cmsg{color:var(--mute);padding:40px 0;text-align:center}
   .kseg{max-width:640px;margin-bottom:16px}
   .eseg{max-width:300px;margin-bottom:8px}
+  .jcodes{display:grid;gap:8px}
+  .jcodes .hint{font-size:12px;color:var(--mute);margin:0}
+  .jrow{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13.5px}
+  .jrow small{color:var(--mute);font-size:12px}
+  .jcode{border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit;font-size:13.5px;text-align:right}
+  .dlbtn.ghost{background:var(--panel);color:var(--accent);border:1px solid var(--line)}
   .eseg button{font-size:14px;padding:9px 6px}
   .eseg button.on{color:var(--accent)}
   .egrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 14px}
@@ -496,6 +502,11 @@
               <input type="file" id="cFile" accept=".xls,.xlsx,.csv" class="hidden">
               <div class="hint" id="cSrcH"></div>
             </div>
+            <div class="field" id="cOutF">
+              <label>만들 파일</label>
+              <div class="seg" id="cOut"><button data-o="jr" class="on">📒 일반전표 (전부)</button><button data-o="buy">🧾 매입매출 (공제·불공제)</button></div>
+              <div class="hint" id="cOutH"></div>
+            </div>
             <div id="cBuy">
               <div class="row2">
                 <div class="field"><label>② 고객사 업종</label><input type="text" id="cBiz" list="bizList" placeholder="예: 문구 도소매, IT 서비스, 한식 음식점">
@@ -545,7 +556,7 @@
       </div>
     </div>
 
-    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-07 (한글 낱말 단위 줄바꿈)</footer>
+    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-07 (카드·현금영수증·통장 → 세무사랑 일반전표 변환)</footer>
   </main>
 </div>
 
@@ -1169,7 +1180,7 @@ const CARD = (() => {
     ["서비스·수수료", K("정보서비스","소프트웨어","플랫폼","중개","클라우드","구독","구글|GOOGLE|Google","어도비|ADOBE|Adobe","마이크로소프트|MICROSOFT|Microsoft","아마존웹|AWS","노션|NOTION|Notion","ZOOM|Zoom","당근마켓","사업지원","전문서비스|전문 서비스","수수료","서비스$|서비스업$|서비스업 |서비스 "), 831],
     ["온라인·상품", K("토스페이먼츠","스마일페이","네이버파이낸셜","엔에이치엔케이씨피","KCP","이니시스","케이지","십일번가","11번가","쿠팡","홈쇼핑","이마트","다이소","아성","롯데쇼핑","스타필드","백화점","씨제이이엔엠","스마트로","한국정보통신","나이스정보통신","케이에스넷","코페이","카카오페이","섹타나인","전자지급","결제대행","국군복지단","모닝글로리","도소매|도매|소매"), 173],
   ];
-  const ACCT = {831:"수수료비용",146:"상품",153:"원재료",212:"비품",811:"복리후생비",812:"여비교통비",813:"접대비",814:"통신비",817:"세금과공과",821:"보험료",822:"차량유지비",830:"소모품비",134:"가지급금",137:"(입증 필요)",173:"상품",338:"인출금",103:"보통예금",106:"기타단기금융상품",108:"외상매출금",136:"선납세금",251:"외상매입금",253:"미지급금",254:"예수금",257:"가수금",260:"단기차입금",802:"직원급여",815:"수도광열비",816:"전력비",819:"임차료",901:"이자수익",931:"이자비용"};
+  const ACCT = {831:"수수료비용",146:"상품",153:"원재료",212:"비품",811:"복리후생비",812:"여비교통비",813:"접대비",814:"통신비",817:"세금과공과",821:"보험료",822:"차량유지비",830:"소모품비",134:"가지급금",137:"(입증 필요)",173:"상품",338:"인출금",103:"보통예금",106:"기타단기금융상품",108:"외상매출금",136:"선납세금",251:"외상매입금",253:"미지급금",254:"예수금",257:"가수금",260:"단기차입금",802:"직원급여",815:"수도광열비",816:"전력비",819:"임차료",901:"이자수익",931:"이자비용",105:"정기예금",143:"관계사 자금(통장이동)",179:"장기대여금",258:"예수보증금",261:"미지급세금",262:"미지급비용",293:"장기차입금",820:"수선비",824:"운반비",829:"사무용품비",837:"건물관리비",980:"잡손실"};
   const s = x => x == null ? "" : String(x);
   const num = x => { if (x == null || x === "") return 0; if (typeof x === "number") return x; const v = parseFloat(String(x).replace(/[,\s원]/g, "")); return isNaN(v) ? 0 : v; };
   const bn = x => s(x).replace(/\D/g, "");
@@ -1379,118 +1390,282 @@ const CARD = (() => {
     ];
   }
 
-  /* ---------- 통장 ---------- */
-  // [이름, 패턴, 출금 계정, 입금 계정, 확인할 것]  — 위에서부터 먼저 맞는 것
-  const BANK = [
-    ["카드대금", K("카드대금","카드결제","국민카드","KB카드","신한카드","삼성카드","현대카드","롯데카드","하나카드","우리카드","비씨카드","BC카드","농협카드","NH카드","씨티카드"), 253, 108, ""],
-    ["PG·카드매출", K("카드매출","가맹점","토스페이먼츠","나이스페이","NICE","이니시스","KCP","케이씨피","네이버파이낸셜","쿠팡","배달의민족","우아한형제들","요기요","카카오페이","스마트로","한국정보통신","KICC","KIS정보통신"), 831, 108, ""],
-    ["4대보험", K("국민연금","건강보험","국민건강","고용보험","산재보험","근로복지공단","4대보험","사회보험","연금공단"), 254, null, "근로자분 예수금 + 회사분 보험료(국민연금 회사분은 세금과공과)로 나누기"],
-    ["국세", K("국세","세무서","국세청","홈택스","원천세","부가세","부가가치세","종합소득세","종소세","법인세","소득세"), 254, null, "원천세 예수금 / 부가세 미지급세금 / 종소세 인출금 / 법인세 선납세금(중간예납)로 확인"],
-    ["지방세", K("위택스","지방세","지방소득세","주민세","재산세","자동차세","구청","시청","군청"), 817, null, "원천분 지방소득세면 예수금"],
-    ["급여", K("급여","월급","급료","상여","임금"), 802, null, "임원이면 임원급여"],
-    ["이자", K("이자","결산","예금이자","신탁"), 931, 901, "입금 이자는 원천세(선납세금 136) 확인"],
-    ["대출", K("대출","여신","원리금","원금상환"), 260, 260, "단기·장기차입금 구분, 이자분 따로"],
-    ["통신비", K("에스케이텔레콤","SK텔레콤","SKT","케이티","KT통신","엘지유플러스","LG유플러스","SK브로드밴드","통신요금"), 814, null, ""],
-    ["전력비", K("한국전력","한전","전기요금"), 816, null, ""],
-    ["수도광열비", K("수도","도시가스","가스","난방"), 815, null, ""],
-    ["임차료", K("월세","임대료","임차료","관리비"), 819, null, "관리비는 따로 볼 수 있음"],
-    ["보험료", K("보험","화재","손해","생명"), 821, null, "저축성 보험이면 자산"],
-    ["수수료", K("수수료"), 831, null, ""],
+  /* ---------- 일반전표 변환 (원본 → 세무사랑 '엑셀자료 일반전표전송') ----------
+     카드·현금영수증: 차) 업종별 계정 / 대) 253 미지급금 (카드번호별 거래처, 현금영수증 10001)
+     통장: 출금 차) 계정 / 대) 103 통장 거래처 · 입금 차) 103 / 대) 계정 (기본 108 + 고객 거래처 10001)
+     규칙은 택스홈앤아웃 실제 처리본(포이·경서·신정·삼정 2026)에서 배운 것 */
+  // 카드·현금영수증 업종 → 계정 (위에서부터 먼저 맞는 것)
+  const JR_UP = [
+    [K("병원","의원","내과","외과","의학과","치과","한의원","소아과","피부과","안과","이비인후과","항공 운송","항공운송"), 134, "병원·항공권: 업무무관 → 가지급금"],
+    [K("골프","노래","유흥","관광객이용","단란"), 813, "골프·노래 → 접대비"],
+    [K("건물관리"), 837, "건물관리비"],
+    [K("화물운송","운송대행","택배","퀵서비스","용달"), 824, "운반비"],
+    [K("^문구","문구$","사무용품"), 829, "문구 → 사무용품비"],
+    [K("철물","벽지","수리","인테리어","설비공사","판금","도장"), 820, "수리·철물 → 수선비"],
+    [K("차량용가스","가스충전","주유","석유","LPG","자동차","카센타","세차"), 822, "주유·차량 → 차량유지비"],
+    [K("크레디드카드","크레디트카드","보험대리","호텔","숙박","모텔","철도","버스","택시","데이터베이스 및 온라인 정보","식잡\\.연초","기체연료","타이어","윤활유"), 812, "하이패스·숙박·교통 → 여비교통비"],
+    [K("^전자금융업$","얼음","드라이아이스","^임대$"), 831, "전자금융·얼음 → 수수료비용"],
+    [K("슈퍼마켓","대형할인","할인점","백화점","^마트$"), 830, "마트 → 소모품비"],
+    [K("편의점","한식","중식","양식","일식","분식","음식","식당","치킨","피자","카페","커피","제과","베이커리","떡","횟집","갈비","뷔페","호프","주점","정육","식육판매","해산물","^슈퍼$","식잡","음료","청과","반찬","김치","채소","야채","과실","목욕"), 811, "식대·간식 → 복리후생비"],
   ];
+  const JR_DEF = [830, "그 밖의 물품·서비스 → 소모품비 (애매하지만 비용)"];
+  // 통장 규칙 [이름, 패턴, 출금 계정, 입금 계정, 거래처(bank=통장 / cust=고객), 확인할 것]
+  const BANK = [
+    ["이자", K("결산","이자"), 931, 901, "bank", ""],
+    ["수수료", K("수수료"), 831, null, "bank", ""],
+    ["카드", K("체크","카드결제","카드대금","결제대금","체크취소"), 253, 253, "card", ""],
+    ["급여", K("급여","월급","상여","퇴직금"), 262, null, "", ""],
+    ["법인세·부가세", K("부가가치세","부가세","법인세","법인지방소득세"), 261, null, "", ""],
+    ["원천세", K("근로소득세","사업소득세","퇴직소득세","기타소득세","원천세","지방소득세","지방소득","지방세"), 254, 254, "", ""],
+    ["4대보험", K("대보험","국민연금","건강보험","고용보험","산재보험","사회보험"), 254, null, "", ""],
+    ["세금과공과", K("자동차세","범칙금","주정차","주민세","등록면허","과태료","재산세","면허세","법원행정처"), 817, null, "", ""],
+    ["보증금", K("보증금"), 258, 258, "", "보증금 계정 확인"],
+    ["환불", K("환불","반환","취소"), 108, null, "cust", ""],
+    ["통장이동", K("통장이","통장이동","자금이동"), 143, 143, "", "같은 회사 다른 통장이면 103 + 그 통장 거래처"],
+    ["관계사", K("주식회사 ?[가-힣]*스포츠","스포츠센터"), 143, 143, "", "관계사 이체인지 확인"],
+    ["전력비", K("전기안전"), 816, null, "", ""],
+    ["수도광열비", K("수도세","상하수도","수도요금"), 815, null, "", ""],
+    ["보험료", K("해상","화재보험","손해보험","생명","차량보험","보험"), 821, null, "", "저축성이면 자산"],
+    ["배상", K("배상","보상","사고"), 980, null, "", "잡손실 확인"],
+    ["차입금", K("캐피탈","대출","원리금"), 293, 293, "", "단기·장기차입금 확인, 이자분 따로"],
+    ["대여금", K("대여"), 179, 179, "", "대여금 계정 확인"],
+    ["세금계산서 거래처", K("전기요금","도시가스","가스요금","렌탈","정수","노무","택스홈","조정수수료","기장","사무기","브로드밴드","SKB","SKT","KT","인터넷","통신요금","에스원","로지스"), 251, null, "", "거래처코드"],
+  ];
+  const nk = t => s(t).replace(/[\d\s\-_.,()（）*#/\\:~㈜]/g, "").replace(/^(주식회사|주)/, "").slice(0, 24);
+  const date8 = t => { const m = s(t).match(/(\d{4})\D?(\d{1,2})\D?(\d{1,2})/); return m ? +(m[1] + m[2].padStart(2, "0") + m[3].padStart(2, "0")) : null; };
+  const cardNo = t => s(t).replace(/[^\d*]/g, "");
+
+  /* 지난 처리본에서 배우기: 편집본(대차·계정과목·거래처 칸) / 세무사랑 일반전표전송 파일 */
+  function jrLearn(books) {
+    const L = { buy: {}, cards: {}, cash: {}, bank: {}, bankCode: {}, cust: {}, cardPay: {} };
+    const inc = (o, k, v) => { if (!k || v == null || v === "") return; o[k] = o[k] || {}; const j = JSON.stringify(v); o[k][j] = (o[k][j] || 0) + 1; };
+    for (const aoa of books) {
+      // (1) 세무사랑 일반전표전송 양식
+      const hi = aoa.findIndex(r => (r || []).some(x => clean(x).startsWith("년도월일")));
+      if (hi >= 0) {
+        const rows = aoa.slice(hi + 1).filter(r => r && r[0] && r[1]).map(r => ({ d: date8(r[0]), g: +num(r[1]), a: parseInt(num(r[2])), c: parseInt(num(r[4])) || null, t: s(r[7]).trim(), amt: num(r[8]) }));
+        const cnt = {}; rows.filter(r => r.a === 103 && r.c).forEach(r => cnt[r.c] = (cnt[r.c] || 0) + 1);
+        const bc = +Object.entries(cnt).sort((x, y) => y[1] - x[1])[0]?.[0] || null;
+        const grp = {}; rows.forEach(r => { const k = `${r.d}|${r.amt}|${nk(r.t)}`; (grp[k] = grp[k] || []).push(r); });
+        for (const g of Object.values(grp)) {
+          const b = g.find(r => r.a === 103 && r.c === bc) || g.find(r => r.a === 103);
+          if (b) {   // 통장 거래
+            const o = g.find(r => r !== b); if (!o) continue;
+            const dir = b.g === 3 || b.g === 2 ? "입금" : "출금";
+            inc(L.bank, dir + "|" + nk(o.t || b.t), [o.a, o.c]); if (b.c) inc(L.bankCode, "x", b.c); if (o.a === 253 && o.c) inc(L.cardPay, "x", o.c);
+          } else {     // 카드·현금 (253 대변 + 비용 차변)
+            const cr = g.find(r => r.a === 253), dr = g.find(r => r !== cr);
+            if (cr && dr) inc(L.buy, "n|" + nk(dr.t), dr.a);
+          }
+        }
+        continue;
+      }
+      // (2) 편집본: 대차·계정과목·거래처 칸이 있는 표
+      const h0 = aoa.findIndex(r => (r || []).some(x => clean(x) === "대차") && (r || []).some(x => clean(x) === "계정과목"));
+      if (h0 < 0) continue;
+      const h = aoa[h0].map(x => clean(x)), col = n => h.findIndex(x => x === n || x.startsWith(n));
+      const iD = col("대차"), iA = col("계정과목"), iC = col("거래처");
+      const iCard = col("카드번호"), iBiz = h.findIndex(x => /가맹점사업자번호|사업자번호/.test(x)), iName = h.findIndex(x => /가맹점명|상호/.test(x));
+      const iOut = h.findIndex(x => /^(지급|출금|찾으신)/.test(x)), iIn = h.findIndex(x => /^(입금|맡기신)/.test(x));
+      const iMemo = h.findIndex(x => /기재내용|^내용/.test(x)), iJ = h.findIndex(x => x === "적요");
+      const rows = aoa.slice(h0 + 1).filter(r => r && r[iD] != null && r[iD] !== "");
+      if (iOut >= 0 && iIn >= 0) {   // 통장 처리본
+        for (const r of rows) {
+          const a = parseInt(num(r[iA])), c = parseInt(num(r[iC])) || null, dir = num(r[iOut]) ? "출금" : "입금";
+          const memo = s(r[iMemo >= 0 ? iMemo : iJ]);
+          if (a === 103) { if (c) inc(L.bankCode, "x", c); continue; }
+          if (a) inc(L.bank, dir + "|" + nk(memo), [a, c]);
+          if (a === 253 && c) inc(L.cardPay, "x", c);
+        }
+      } else {                         // 카드·현금영수증 편집본
+        for (const r of rows) {
+          const d = +num(r[iD]), a = parseInt(num(r[iA])), c = parseInt(num(r[iC])) || null;
+          if (d === 4 && a === 253) { if (iCard >= 0 && r[iCard]) inc(L.cards, cardNo(r[iCard]), c); else inc(L.cash, "x", c); continue; }
+          if (d === 3 && a) { if (iBiz >= 0 && bn(r[iBiz])) inc(L.buy, "b|" + bn(r[iBiz]), a); if (iName >= 0) inc(L.buy, "n|" + nk(r[iName]), a); }
+        }
+      }
+    }
+    const top = o => { const out = {}; for (const k in o) out[k] = JSON.parse(Object.entries(o[k]).sort((x, y) => y[1] - x[1])[0][0]); return out; };
+    const T = { buy: top(L.buy), cards: top(L.cards), bank: top(L.bank) };
+    T.cash = top(L.cash).x || null; T.bankCode = top(L.bankCode).x || null; T.cardPay = top(L.cardPay).x || null;
+    T.n = Object.keys(T.buy).length + Object.keys(T.cards).length + Object.keys(T.bank).length;
+    return T;
+  }
+
+  /* 카드·현금영수증 → 일반전표 */
+  function jrBuy(books, opts, histBooks) {
+    const kind = opts.kind, K0 = KIND[kind];
+    let t = null; for (const aoa of books) { t = tableFrom(aoa, K0.key); if (t) break; }
+    if (!t) {
+      const other = kind === "card" ? "cash" : "card";
+      if (books.some(a => tableFrom(a, KIND[other].key))) throw new Error(`${KIND[other].label} 자료로 보여요. 위에서 '${KIND[other].label}'를 고르고 다시 실행해 주세요.`);
+      throw new Error(`'${K0.key}' 칸이 있는 홈택스 ${K0.label} 표를 찾지 못했어요.`);
+    }
+    const L = histBooks && histBooks.length ? jrLearn(histBooks) : { buy: {}, cards: {}, bank: {}, n: 0 };
+    const big = opts.big || 300000, res = [];
+    for (const raw of t.rows) {
+      const g = k => raw[K0.map[k]] ?? raw[k];
+      const date = s(g("승인일자")).slice(0, 19), name = s(g("가맹점명")).trim();
+      if (!date || !name || !date8(date)) continue;
+      const amt = num(raw["합계"] ?? raw["매입금액"]) || (num(raw["공급가액"]) + num(raw["세액"] ?? raw["부가세"]) + num(raw["봉사료"]));
+      if (!amt) continue;
+      const up = s(g("업종")), text = `${up} ${s(g("업태"))} ${name}`, biz = bn(g("가맹점사업자번호"));
+      let acct, why, flag = "";
+      const m = (biz && L.buy["b|" + biz]) || L.buy["n|" + nk(name)];
+      if (m) { acct = m; why = "지난 처리 기준(같은 가맹점)"; }
+      else {
+        const hit = up.trim() ? JR_UP.find(([re]) => re.test(up)) : JR_UP.find(([re]) => re.test(text));
+        [acct, why] = hit ? [hit[1], hit[2]] : JR_DEF;
+        if (!hit) flag = "계정 확인";
+      }
+      if (acct === 134 && opts.ent === "개인") { acct = 338; why = why.replace("가지급금", "인출금"); }
+      const cno = kind === "card" ? cardNo(raw["카드번호"]) : "";
+      const isBig = Math.abs(amt) >= big;
+      if (isBig) flag = "고액 검토" + (flag ? " · " + flag : "");
+      if (amt < 0) flag = (flag ? flag + " · " : "") + "취소(마이너스)";
+      res.push({ date, d8: date8(date), name, up, amt, acct, nm: ACCT[acct] || "", why, flag, big: isBig, cno, raw, ded: s(raw["공제여부결정"] ?? raw["공제여부"]) });
+    }
+    if (!res.length) throw new Error("변환할 거래가 없어요. 파일 내용을 확인해 주세요.");
+    const cards = {};
+    if (kind === "card") res.forEach(x => { if (!(x.cno in cards)) cards[x.cno] = (opts.cardCodes || {})[x.cno] || L.cards[x.cno] || ""; });
+    return { kind, mode: "jr", orig: t.hdr.filter(h => !/^c\d+$/.test(h)), res, cards, cashCode: opts.cashCode || L.cash || 10001, learned: L.n };
+  }
+
+  /* ---------- 통장 ---------- */
   const hasCol = (h, re) => h.findIndex(x => re.test(x));
   function bankTable(aoa) {
     for (let i = 0; i < Math.min(aoa.length, 40); i++) {
       const h = (aoa[i] || []).map(x => clean(x));
-      const di = hasCol(h, /^(거래일시|거래일자|거래일|거래일자시간|일자|날짜|거래날짜)/);
-      const oi = hasCol(h, /^(출금|찾으신|지급금액|지급액|인출)/), ii = hasCol(h, /^(입금|맡기신|예입)/);
+      const di = hasCol(h, /^(거래일시|거래일자|거래일|일자|날짜|거래날짜)/);
+      const oi = hasCol(h, /^(출금|찾으신|지급금액|지급액|지급|인출)/), ii = hasCol(h, /^(입금|맡기신|예입)/);
       const ai = hasCol(h, /^(거래금액|금액)$/), ki = hasCol(h, /^(구분|입출구분|입출금구분|거래구분)$/);
       if (di < 0 || !((oi >= 0 && ii >= 0) || (ai >= 0 && ki >= 0))) continue;
       const desc = h.map((x, j) => /적요|내용|기재|거래처|받는|보낸|의뢰|수취|메모|상대|입금자|예금주/.test(x) && !/잔액|금액/.test(x) ? j : -1).filter(j => j >= 0);
-      const bi = hasCol(h, /잔액/);
+      const mi = hasCol(h, /기재내용|^내용|거래내용|받는|보낸|입금자/), ji = hasCol(h, /^적요$/);
       const hdr = (aoa[i] || []).map((x, j) => x == null || x === "" ? `c${j}` : clean(x));
-      const rows = aoa.slice(i + 1).filter(r => r && r[di] != null && r[di] !== "");
-      return { hdr, rows, di, oi, ii, ai, ki, desc, bi };
+      const stop = hasCol(h, /^대차$/);   // 이미 처리한 파일(대차·계정과목 칸)이면 그 앞 칸까지만 원본으로
+      const rows = aoa.slice(i + 1).filter(r => r && r[di] != null && r[di] !== "" && date8(r[di]));
+      return { hdr: stop >= 0 ? hdr.slice(0, stop) : hdr, rows, di, oi, ii, ai, ki, desc, mi, ji, bi: hasCol(h, /잔액/) };
     }
     return null;
-  }
-  const descNorm = t => s(t).replace(/[\d\s\-_.,()（）*#]/g, "").slice(0, 30);
-  function bankLearn(books) {   // 지난 통장 처리: 같은 적요 → 가장 많이 쓴 계정
-    const mem = {};
-    for (const aoa of books) {
-      const t = bankTable(aoa); if (!t) continue;
-      const ci = t.hdr.findIndex(x => /^(계정코드|계정과목|코드)$/.test(x)); if (ci < 0) continue;
-      for (const r of t.rows) {
-        const a = parseInt(num(r[ci])), k = descNorm(t.desc.map(j => s(r[j])).join(" ")); if (!a || !k) continue;
-        mem[k] = mem[k] || {}; mem[k][a] = (mem[k][a] || 0) + 1;
-      }
-    }
-    const out = {}; for (const k in mem) out[k] = +Object.entries(mem[k]).sort((x, y) => y[1] - x[1])[0][0];
-    return out;
   }
   function bankAoa(books, opts, histBooks) {
     let t = null; for (const aoa of books) { t = bankTable(aoa); if (t) break; }
     if (!t) throw new Error("거래일·입금·출금 칸이 있는 통장 거래내역 표를 찾지 못했어요. 은행에서 엑셀로 내려받은 파일을 올려 주세요.");
-    const corp = opts.ent === "법인", mem = histBooks && histBooks.length ? bankLearn(histBooks) : {};
+    const corp = opts.ent === "법인", L = histBooks && histBooks.length ? jrLearn(histBooks) : { bank: {}, n: 0 };
     const owner = s(opts.owner).replace(/\s/g, ""), bankAc = parseInt(opts.bankAcct) || 103, big = opts.big || 1000000;
-    const orig = t.hdr.filter(h => !/^c\d+$/.test(h));
-    const res = [];
+    const bankCode = parseInt(opts.bankCode) || L.bankCode || null, cust = parseInt(opts.custCode) || 10001;
+    const res = [], seen = new Set();
     for (const row of t.rows) {
+      const key = JSON.stringify(row); if (seen.has(key)) continue; seen.add(key);   // 처리본처럼 두 줄씩 있으면 한 번만
       let out = 0, inn = 0;
       if (t.oi >= 0) { out = num(row[t.oi]); inn = num(row[t.ii]); }
       else { const a = num(row[t.ai]), k = s(row[t.ki]); if (/출|지급|인출/.test(k)) out = a; else inn = a; }
       if (!out && !inn) continue;
       const dir = out ? "출금" : "입금", amt = out || inn;
+      const memo = s(row[t.mi >= 0 ? t.mi : t.desc[0]]).trim(), jy = t.ji >= 0 ? s(row[t.ji]).trim() : "";
       const desc = t.desc.map(j => s(row[j]).trim()).filter(Boolean).join(" / ");
-      const flat = desc.replace(/\s/g, "");
-      let cat = "기타", acct = null, flag = "", why = "";
-      const m = mem[descNorm(desc)];
-      if (m) { acct = m; cat = "학습"; why = "지난 처리 기준(같은 적요)"; }
-      else if (owner && flat.includes(owner)) {
-        cat = "대표자";
-        acct = corp ? (dir === "출금" ? 134 : 257) : 338;
-        why = corp ? (dir === "출금" ? "대표자에게 이체 → 가지급금" : "대표자가 넣은 돈 → 가수금") : (dir === "출금" ? "대표자 인출 → 인출금" : "대표자 자금 입금 → 인출금(차감)");
+      let cat = "기타", acct = null, code = null, ck = null, flag = "", why = "";
+      const m = L.bank[dir + "|" + nk(memo)];
+      if (m) { [acct, code] = m; cat = "학습"; why = "지난 처리 기준(같은 내용)"; if (code && code === L.bankCode) ck = "bank"; }
+      else if (owner && desc.replace(/\s/g, "").includes(owner)) {
+        cat = "대표자"; acct = corp ? (dir === "출금" ? 134 : 257) : 338;
+        why = corp ? (dir === "출금" ? "대표자에게 이체 → 가지급금" : "대표자가 넣은 돈 → 가수금") : "대표자 자금 → 인출금";
         flag = corp ? "급여·상여·차입금 상환인지 확인" : "";
       } else {
-        for (const [c, pat, ao, ai_, f] of BANK) {
-          if (!pat.test(desc)) continue;
-          const a = dir === "출금" ? ao : ai_;
-          if (a == null) continue;
-          cat = c; acct = a; flag = f; break;
+        for (const [c, pat, ao, ai_, cd, f] of BANK) {
+          if (!pat.test(`${jy} ${memo}`)) continue;
+          const a = dir === "출금" ? ao : ai_; if (a == null) continue;
+          cat = c; acct = a; flag = f; ck = cd || null; break;
         }
-        if (cat === "국세" && !corp && /종합소득|종소세/.test(desc)) { acct = 338; flag = ""; }
-        if (cat === "국세" && corp && /법인세/.test(desc)) { acct = 136; flag = "중간예납이면 선납세금, 확정분은 미지급법인세"; }
-        if (cat === "수수료" && amt > 50000) flag = "금액이 커서 수수료가 맞는지 확인";
         if (cat === "기타") {
-          acct = dir === "출금" ? 251 : 108;
-          flag = dir === "출금" ? "거래처 대금(외상매입금)인지 확인" : "매출대금(외상매출금)인지 확인";
-          if (!corp) flag += " · 개인은 현금거래로 가결산했으면 맞춰 보기";
+          if (dir === "입금") { acct = 108; ck = "cust"; cat = "매출 입금"; }
+          else { acct = 251; flag = "거래처 대금(외상매입금)인지 확인 · 거래처코드"; }
         }
-        why = cat === "기타" ? "규칙에 없는 거래" : `${cat} → ${ACCT[acct] || acct}`;
+        if (cat === "원천세" && dir === "입금") flag = "세금 환급 입금인지 확인";
+        if (cat === "수수료" && amt > 50000) flag = "금액이 커서 수수료가 맞는지 확인";
+        why = `${cat} → ${ACCT[acct] || acct}`;
       }
-      const isBig = amt >= big;
+      const routine = ["급여", "원천세", "4대보험", "이자", "수수료", "카드", "법인세·부가세"].includes(cat) || (dir === "입금" && acct === 108 && amt < big * 5);
+      const isBig = amt >= big && !routine;
       if (isBig) flag = "고액 검토" + (flag ? " · " + flag : "");
-      res.push({ date: s(row[t.di]).slice(0, 19), dir, amt, desc, bal: t.bi >= 0 ? num(row[t.bi]) : null, acct, nm: ACCT[acct] || "", cat, why, flag, big: isBig, raw: row });
+      res.push({ date: s(row[t.di]).slice(0, 19), d8: date8(row[t.di]), dir, amt, memo: memo || jy, desc, acct, code, ck, nm: ACCT[acct] || "", cat, why, flag, big: isBig, raw: row });
     }
     if (!res.length) throw new Error("입금·출금 금액이 있는 거래를 찾지 못했어요.");
-    return { kind: "bank", corp, orig, t, res, learned: Object.keys(mem).length, bankAc };
+    let acctNo = "";
+    for (const aoa of books) for (const r of aoa.slice(0, 6)) { const mm = s((r || []).join(" ")).match(/계좌번호\s*[:：]?\s*([\d-]{6,})/); if (mm) { acctNo = mm[1].replace(/-/g, ""); break; } }
+    return { kind: "bank", mode: "jr", corp, t, res, learned: L.n, bankAc, bankCode, cust, acctNo, cardPay: L.cardPay || null };
   }
-  function bankSheets(out) {
-    const { res, t, orig, bankAc } = out, bn_ = ACCT[bankAc] || "보통예금";
-    const review = res.filter(x => x.flag).sort((a, b) => (b.big - a.big) || (b.amt - a.amt));
-    const sum = {};
-    res.forEach(x => { const k = `${x.dir}|${x.acct}`; sum[k] = sum[k] || [x.dir, x.acct, x.nm, 0, 0]; sum[k][3]++; sum[k][4] += x.amt; });
-    const idx = orig.map(h => t.hdr.indexOf(h));
+
+  const codeOf = (x, bc, cust, cp) => x.ck === "bank" ? (bc || null) : x.ck === "cust" ? (cust || null) : x.ck === "card" ? (cp || x.code || null) : (x.code || null);
+  /* 세무사랑 '엑셀자료 일반전표전송' 행 (차변 3 · 대변 4) */
+  function jrLines(out, set) {
+    const L = [], line = (d, g, a, c, t, amt) => { const r = new Array(28).fill(null); r[0] = d; r[1] = g; r[2] = a; r[4] = c || null; r[7] = s(t).slice(0, 40) || null; r[8] = amt; return r; };
+    if (out.kind === "bank") {
+      const bc = parseInt(set.bankCode) || out.bankCode, cu = parseInt(set.custCode) || out.cust, cp = parseInt(set.cardPay) || out.cardPay;
+      for (const x of out.res) {
+        const c = codeOf(x, bc, cu, cp);
+        if (x.dir === "출금") { L.push(line(x.d8, 3, x.acct, c, x.memo, x.amt)); L.push(line(x.d8, 4, out.bankAc, bc, x.memo, x.amt)); }
+        else { L.push(line(x.d8, 3, out.bankAc, bc, x.memo, x.amt)); L.push(line(x.d8, 4, x.acct, c, x.memo, x.amt)); }
+      }
+    } else {
+      const cc = set.cards || out.cards, cash = parseInt(set.cashCode) || out.cashCode;
+      for (const x of out.res) {
+        L.push(line(x.d8, 3, x.acct, null, x.name, x.amt));
+        L.push(line(x.d8, 4, 253, out.kind === "card" ? (parseInt(cc[x.cno]) || null) : cash, x.name, x.amt));
+      }
+    }
+    return L;
+  }
+  const JR_HEAD = ["년도월일   (숫자8)","구 분  (숫자1)","코드","계정과목","거래처코드","거 래 처 명\n(30자리)","적요코드","적  요  명","금    액","부서명\n(15자리)","사원명\n(15자리)","현장구분","현장\n코드","현 장 명\n(25자리)","거래처구분","등록,계좌,카드번호","업   태\n(20자리)","종   목\n(30자리)","우편번호","주  소\n(80자리)","상  세  주  소\n(80자리)","대표자","매입카드일때카드유형","신용카드사코드","카드사용\n여부","프로젝트\n코드","프로젝트명\n(30자리)","증빙불비 원인\n(30자리)"];
+  function jrAoa(lines, bizno, coName) {
+    const E = () => new Array(28).fill(null), rows = [];
+    let r = E(); r[0] = "엑셀자료 일반전표전송"; rows.push(r);
+    r = E(); r[11] = "회   사   명"; r[14] = "사업자등록번호"; rows.push(r);
+    r = E(); r[14] = bn(bizno) ? +bn(bizno) : null; rows.push(r);
+    r = E(); r[12] = "v1.2"; rows.push(r);
+    r = E(); r[13] = "필수 입력 항목"; rows.push(r);
+    for (let i = 0; i < 4; i++) rows.push(E());
+    rows.push(JR_HEAD.slice());
+    return rows.concat(lines);
+  }
+  function jrDownload(out, set, fname) {
+    const aoa = jrAoa(jrLines(out, set), set.bizno, set.coName);
+    const ws = XLSX.utils.aoa_to_sheet(aoa), wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+    XLSX.writeFile(wb, fname, { bookType: "biff8" });
+  }
+
+  /* 검토용 엑셀: 원본 / 출금 / 입금 (각 거래 두 줄 · 대차·계정과목·거래처) / 검토 필요 */
+  function jrSheets(out, set) {
+    const bc = parseInt(set.bankCode) || out.bankCode, cu = parseInt(set.custCode) || out.cust, cp = parseInt(set.cardPay) || out.cardPay;
+    const review = out.res.filter(x => x.flag).sort((a, b) => (b.big - a.big) || (Math.abs(b.amt) - Math.abs(a.amt)));
+    if (out.kind === "bank") {
+      const hdr = out.t.hdr.filter(h => !/^c\d+$/.test(h)), idx = hdr.map(h => out.t.hdr.indexOf(h));
+      const rawRow = x => idx.map(j => x.raw[j] ?? null);
+      const two = list => [...list.map(x => [...rawRow(x), x.dir === "출금" ? 4 : 3, out.bankAc, bc, x.flag || null]),
+                           ...list.map(x => [...rawRow(x), x.dir === "출금" ? 3 : 4, x.acct, codeOf(x, bc, cu, cp), x.flag || null])];
+      const O = out.res.filter(x => x.dir === "출금"), I = out.res.filter(x => x.dir === "입금");
+      const fill = row => row[row.length - 1] ? (/고액/.test(row[row.length - 1]) ? "F8CBAD" : "FFF2CC") : null;
+      return [
+        { title: "검토 필요", head: ["구분","거래일","입출","내용","금액","계정","거래처","근거","확인할 것"],
+          rows: review.map(x => [x.big ? "고액" : "확인", x.date, x.dir, x.desc, x.amt, `${x.acct} ${x.nm}`, codeOf(x, bc, cu, cp), x.why, x.flag]), fill: row => row[0] === "고액" ? "F8CBAD" : null, filter: true },
+        { title: "원본", head: hdr, rows: out.res.map(rawRow) },
+        { title: "출금", head: [...hdr, "대차", "계정과목", "거래처", "검토"], rows: two(O), fill, filter: true },
+        { title: "입금", head: [...hdr, "대차", "계정과목", "거래처", "검토"], rows: two(I), fill, filter: true },
+      ];
+    }
+    const cc = set.cards || out.cards, cash = parseInt(set.cashCode) || out.cashCode;
+    const head = out.kind === "card" ? ["승인일자","카드번호","가맹점명","합계","업태","업종"] : ["매입일시","가맹점명","업종","업태","매입금액"];
+    const base = x => out.kind === "card" ? [x.date, x.raw["카드번호"], x.name, x.amt, x.raw["업태"], x.up] : [x.date, x.name, x.up, x.raw["업태"], x.amt];
+    const code = x => out.kind === "card" ? (parseInt(cc[x.cno]) || null) : cash;
     return [
-      { title: "검토 필요", head: ["구분","거래일","입출","내용","금액","계정","근거","확인할 것"],
-        rows: review.map(x => [x.big ? "고액" : "확인", x.date, x.dir, x.desc, x.amt, `${x.acct} ${x.nm}`, x.why, x.flag]),
-        fill: row => row[0] === "고액" ? "F8CBAD" : null, filter: true },
-      { title: "통장+분류", head: [...orig, "입출", "계정코드", "계정명", "근거", "검토"], nOrig: orig.length,
-        rows: res.map(x => [...idx.map(j => x.raw[j] ?? null), x.dir, x.acct, x.nm, x.why, x.flag || null]),
-        fill: (row, i) => res[i].big ? "F8CBAD" : (res[i].flag ? "FFF2CC" : null), filter: true },
-      { title: "전표", head: ["일자","차변 코드","차변 계정","대변 코드","대변 계정","금액","적요"],
-        rows: res.map(x => x.dir === "출금" ? [x.date.slice(0, 10), x.acct, x.nm, bankAc, bn_, x.amt, x.desc] : [x.date.slice(0, 10), bankAc, bn_, x.acct, x.nm, x.amt, x.desc]),
-        note: "일반전표 확인용. 세무사랑 업로드 양식 열 순서를 알려주면 그대로 맞춰 드려요." },
-      { title: "요약", head: ["입출","계정코드","계정명","건수","합계"], rows: Object.values(sum) },
+      { title: "검토 필요", head: ["구분", ...head, "계정", "근거", "확인할 것"],
+        rows: review.map(x => [x.big ? "고액" : "확인", ...base(x), `${x.acct} ${x.nm}`, x.why, x.flag]), fill: row => row[0] === "고액" ? "F8CBAD" : null, filter: true },
+      { title: "편집본", head: [...head, "대차", "계정과목", "거래처", "구분 이유"],
+        rows: [...out.res.map(x => [...base(x), 4, 253, code(x), null]), ...out.res.map(x => [...base(x), 3, x.acct, null, x.why])],
+        fill: (row, i) => { const x = out.res[i % out.res.length]; return i >= out.res.length && x.flag ? (x.big ? "F8CBAD" : "FFF2CC") : null; }, filter: true },
+      { title: "원본", head: out.orig, rows: out.res.map(x => out.orig.map(h => x.raw[h] ?? null)) },
     ];
   }
 
@@ -1652,15 +1827,20 @@ const CARD = (() => {
 
   async function run(file, opts) {
     const books = await readBook(file), hist = await readAll(opts.history);
-    return opts.kind === "etc" ? etcAoa(books, opts, hist) : opts.kind === "bank" ? bankAoa(books, opts, hist) : runAoa(books, opts, hist);
+    return opts.kind === "etc" ? etcAoa(books, opts, hist) : opts.kind === "bank" ? bankAoa(books, opts, hist) : opts.out === "jr" ? jrBuy(books, opts, hist) : runAoa(books, opts, hist);
   }
   async function download(out, opts) {
     const name = (opts.name || "").replace(/[\\/:*?"<>|]/g, "");
     const label = out.kind === "etc" ? "기타소득" : out.kind === "bank" ? "통장" : KIND[out.kind].file;
     const ent = out.kind === "etc" ? "" : (opts.ent === "법인" ? "_법인" : "_개인");
-    return writeBook(out.kind === "etc" ? etcSheets(out) : out.kind === "bank" ? bankSheets(out) : buySheets(out), `1차검토${ent}_${label}${name ? "_" + name : ""}.xlsx`);
+    return writeBook(out.kind === "etc" ? etcSheets(out) : out.mode === "jr" ? jrSheets(out, opts.set || {}) : buySheets(out), `1차검토${ent}_${label}${name ? "_" + name : ""}.xlsx`);
   }
-  return { classify, bizType, run, download, runAoa, etcAoa, bankAoa, buySheets, etcSheets, bankSheets, ACCT, KIND };
+  function downloadJr(out, opts) {
+    const name = (opts.name || "").replace(/[\\/:*?"<>|]/g, "");
+    const label = out.kind === "bank" ? "통장" : KIND[out.kind].file;
+    return jrDownload(out, opts.set || {}, `일반전표_${label}${name ? "_" + name : ""}.xls`);
+  }
+  return { classify, bizType, run, download, downloadJr, runAoa, etcAoa, bankAoa, jrBuy, jrLearn, jrLines, jrAoa, jrSheets, buySheets, etcSheets, ACCT, KIND };
 })();
 
 /* ---------- 통합고용세액공제 화면 (emp.js) ---------- */
@@ -1684,18 +1864,19 @@ function cardLibs(){
   const $=id=>document.getElementById(id);
   const KTXT={
     card:{src:"① 홈택스 카드 자료 (사업용신용카드 세액공제내역)", srcH:"홈택스 > 사업용신용카드 매입세액 공제 확인 > 내려받기 한 파일 그대로",
-          hist:"③ 지난 카드 처리 파일 (선택)", histH:"세무사랑 카드 업로드본이나 공제여부·코드를 적어 둔 카드 자료. 같은 가맹점은 지난번 처리대로 (카드끼리만 학습)", big:"300,000",
+          hist:"③ 지난 카드 처리 파일 (선택)", histH:"편집본(대차·계정과목·거래처 칸)이나 세무사랑 일반전표전송·카드 업로드본. 같은 가맹점·카드번호는 지난번 처리대로", big:"300,000",
           empty:"홈택스 카드 자료를 올리고 '1차 검토 실행'을 누르면 결과가 여기에 나와요."},
     cash:{src:"① 홈택스 현금영수증 매입 자료", srcH:"홈택스 > 현금영수증 매입내역 > 내려받기 한 파일 그대로 ('매입일시' 칸이 있는 표)",
           hist:"③ 지난 현금영수증 처리 파일 (선택)", histH:"공제여부·코드를 적어 둔 현금영수증 자료. 같은 가맹점은 지난번 처리대로 (현금영수증끼리만 학습)", big:"300,000",
           empty:"홈택스 현금영수증 매입 자료를 올리고 '1차 검토 실행'을 누르면 결과가 여기에 나와요."},
     bank:{src:"① 통장 거래내역 (은행 엑셀)", srcH:"은행 인터넷뱅킹 > 거래내역조회 > 엑셀 저장 파일 그대로 (거래일·입금·출금·내용 칸)",
-          hist:"③ 지난 통장 처리 파일 (선택)", histH:"이 화면에서 받은 '통장+분류' 시트에 계정코드를 고쳐 둔 파일. 같은 적요는 지난번 계정대로", big:"1,000,000",
+          hist:"③ 지난 통장 처리 파일 (선택)", histH:"처리해 둔 통장 엑셀(대차·계정과목·거래처 칸)이나 세무사랑 일반전표전송 파일. 같은 내용은 지난번 계정·거래처대로, 통장 거래처코드도 가져옴", big:"1,000,000",
           empty:"통장 거래내역을 올리고 '1차 검토 실행'을 누르면 거래마다 계정을 붙여 줘요."},
     etc:{src:"① 기타소득 지급 명단", srcH:"성명·주민등록번호·지급액(·주소·지급일) 칸이 있는 엑셀. 세무사랑 기타소득 양식을 올려도 검산해 줌",
           hist:"③ 지난 기타소득 양식 (선택)", histH:"전에 올린 세무사랑 기타소득 양식. 같은 사람의 주소·소득구분 코드를 이어서 채움", big:"3,000,000",
           empty:"지급 명단을 올리고 '1차 검토 실행'을 누르면 세무사랑 붙여넣기용 표와 검산 결과가 나와요."},
   };
+  let outMode=(()=>{ try{ return localStorage.getItem("cardOut")||"jr"; }catch(e){ return "jr"; } })();
   let kind="card", file=null, prof="과세", last=null, ent=(()=>{ try{ return localStorage.getItem("cardEnt")||"개인"; }catch(e){ return "개인"; } })();
   const ownerHint=()=>{ $("bOwnerH").textContent = ent==="법인" ? "대표자 이체: 출금 가지급금(134) · 입금 가수금(257)" : "대표자 이체: 인출금(338)"; };
   const setEnt=e=>{ ent=e; $("cEnt").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.e===e)); try{ localStorage.setItem("cardEnt",e); }catch(_){} ownerHint();
@@ -1707,9 +1888,13 @@ function cardLibs(){
     kind=k; const t=KTXT[k];
     $("cKind").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.k===k));
     $("cSrcL").textContent=t.src; $("cSrcH").textContent=t.srcH; $("cHistL").textContent=t.hist; $("cHistH").textContent=t.histH;
-    $("cBuy").classList.toggle("hidden",k==="etc"||k==="bank"); $("cEtc").classList.toggle("hidden",k!=="etc"); $("cBank").classList.toggle("hidden",k!=="bank");
+    $("cOutF").classList.toggle("hidden",k==="etc"||k==="bank"); $("cBuy").classList.toggle("hidden",k==="etc"||k==="bank"||outMode==="jr"); $("cEtc").classList.toggle("hidden",k!=="etc"); $("cBank").classList.toggle("hidden",k!=="bank");
     $("cBig").value=t.big; $("cHist").value=""; $("cFile").value=""; setFile(null); $("cErr").innerHTML=""; last=null; empty();
   }
+  const OUTH={jr:"차) 업종별 비용 / 대) 253 미지급금(카드별 거래처) → 세무사랑 '엑셀자료 일반전표전송' 파일", buy:"공제분은 57 카과·61 현과, 불공제는 일반 → 세무사랑 카드 매입 업로드 양식"};
+  const setOut=o=>{ outMode=o; $("cOut").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.o===o)); $("cOutH").textContent=OUTH[o];
+    try{ localStorage.setItem("cardOut",o); }catch(_){} $("cBuy").classList.toggle("hidden",kind==="etc"||kind==="bank"||o==="jr"); if(last&&kind!=="etc"&&kind!=="bank"){ last=null; empty(); } };
+  $("cOut").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b&&b.dataset.o!==outMode) setOut(b.dataset.o); });
   $("cKind").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b&&b.dataset.k!==kind) setKind(b.dataset.k); });
   $("cDrop").addEventListener("click",()=>$("cFile").click());
   $("cFile").addEventListener("change",e=>setFile(e.target.files[0]||null));
@@ -1723,17 +1908,18 @@ function cardLibs(){
   $("cBiz").addEventListener("input",()=>{ if(bizHint()==="의료") setProf("면세"); });
   // 업체별로 업종·과세유형·상품계정 기억 (이 브라우저에만 저장)
   const CO=()=>{ try{ return JSON.parse(localStorage.getItem("cardCo")||"{}"); }catch(e){ return {}; } };
-  $("cName").addEventListener("change",()=>{ const c=CO()[$("cName").value.trim()]; if(!c) return; $("cBiz").value=c.biz||""; $("cGoods").value=c.goods||""; if(c.prof) setProf(c.prof); if(c.ent) setEnt(c.ent); if(c.owner!=null) $("bOwner").value=c.owner; bizHint(); });
-  const saveCo=()=>{ const n=$("cName").value.trim(); if(!n||kind==="etc") return; try{ const all=CO(); const o0=all[n]||{}; all[n]={...o0,ent,biz:kind==="bank"?(o0.biz||""):$("cBiz").value.trim(),goods:kind==="bank"?(o0.goods||""):$("cGoods").value.trim(),prof:kind==="bank"?(o0.prof||prof):prof,owner:$("bOwner").value.trim()||o0.owner||""}; localStorage.setItem("cardCo",JSON.stringify(all)); }catch(e){} };
+  $("cName").addEventListener("change",()=>{ const c=CO()[$("cName").value.trim()]; if(!c) return; $("cBiz").value=c.biz||""; $("cGoods").value=c.goods||""; if(c.prof) setProf(c.prof); if(c.ent) setEnt(c.ent); if(c.out) setOut(c.out); if(c.owner!=null) $("bOwner").value=c.owner; bizHint(); });
+  const coPatch=(n,p)=>{ if(!n) return; try{ const all=CO(); all[n]={...(all[n]||{}),...p}; localStorage.setItem("cardCo",JSON.stringify(all)); }catch(e){} };
+  const saveCo=()=>{ const n=$("cName").value.trim(); if(!n||kind==="etc") return; try{ const all=CO(); const o0=all[n]||{}; all[n]={...o0,ent,out:outMode,biz:kind==="bank"?(o0.biz||""):$("cBiz").value.trim(),goods:kind==="bank"?(o0.goods||""):$("cGoods").value.trim(),prof:kind==="bank"?(o0.prof||prof):prof,owner:$("bOwner").value.trim()||o0.owner||""}; localStorage.setItem("cardCo",JSON.stringify(all)); }catch(e){} };
   $("cBig").addEventListener("input",e=>{ const v=e.target.value.replace(/[^0-9]/g,""); e.target.value=v?Number(v).toLocaleString("ko-KR"):""; });
   const fmt=v=>Math.round(v).toLocaleString("ko-KR");
-  const opts=()=>({kind, ent, owner:$("bOwner").value.trim(), bankAcct:$("bAcct").value.trim(), profile:prof, name:$("cName").value.trim(), big:parseInt(($("cBig").value||"0").replace(/,/g,""))||(kind==="etc"?3000000:kind==="bank"?1000000:300000), history:[...$("cHist").files],
+  const opts=()=>({kind, ent, out:outMode, owner:$("bOwner").value.trim(), bankAcct:$("bAcct").value.trim(), profile:prof, name:$("cName").value.trim(), big:parseInt(($("cBig").value||"0").replace(/,/g,""))||(kind==="etc"?3000000:kind==="bank"?1000000:300000), history:[...$("cHist").files],
     biz:$("cBiz").value.trim(), goods:$("cGoods").value.trim(), code:$("eCode").value.trim(), expRate:parseFloat($("eExp").value), attr:$("eAttr").value, payDate:$("ePay").value});
   $("cRun").addEventListener("click",async()=>{
     $("cErr").innerHTML=""; $("cRun").disabled=true; $("cRun").textContent="검토 중…";
     try{
       await cardLibs(); if(!window.XLSX) throw new Error("엑셀 읽기 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.");
-      const o=opts(); saveCo(); last={out:await CARD.run(file,o), o}; last.out.kind==="etc" ? renderEtc(last) : last.out.kind==="bank" ? renderBank(last) : renderBuy(last);
+      const o=opts(); saveCo(); last={out:await CARD.run(file,o), o}; last.out.kind==="etc" ? renderEtc(last) : last.out.mode==="jr" ? renderJr(last) : renderBuy(last);
     }catch(err){ $("cErr").innerHTML=`<div class="cerr">${esc(err.message||err)}</div>`; }
     finally{ $("cRun").disabled=!file; $("cRun").textContent="1차 검토 실행"; }
   });
@@ -1762,27 +1948,57 @@ function cardLibs(){
         </tbody></table></div></div>`;
     dlBind();
   }
-  function renderBank({out}){
-    const R=out.res, big=R.filter(x=>x.big).length, chk=R.filter(x=>x.flag&&!x.big).length;
-    const ti=R.filter(x=>x.dir==="입금").reduce((a,x)=>a+x.amt,0), to=R.filter(x=>x.dir==="출금").reduce((a,x)=>a+x.amt,0);
-    const rv=R.filter(x=>x.flag).sort((a,b)=>(b.big-a.big)||(b.amt-a.amt));
+  function renderJr(L){
+    const {out,o}=L, R=out.res, co=CO()[o.name]||{}, bank=out.kind==="bank";
+    const set=o.set={bizno:co.bizno||"", coName:o.name, cards:{...out.cards}, cashCode:co.cash||out.cashCode||10001, bankCode:"", custCode:co.cust||out.cust||10001, cardPay:co.cardPay||out.cardPay||""};
+    if(out.kind==="card") for(const k in set.cards) if(!set.cards[k]&&co.cards&&co.cards[k]) set.cards[k]=co.cards[k];
+    if(bank) set.bankCode=((co.bankCodes||{})[out.acctNo])||out.bankCode||"";
+    const big=R.filter(x=>x.big).length, chk=R.filter(x=>x.flag&&!x.big).length;
+    const rv=R.filter(x=>x.flag).sort((a,b)=>(b.big-a.big)||(Math.abs(b.amt)-Math.abs(a.amt)));
     const row=(x,cols)=>`<tr class="${x.big?"r-big":x.flag?"r-chk":""}">${cols}</tr>`;
+    const inp=(id,v,ph,w)=>`<input type="text" class="jcode" data-k="${esc(id)}" value="${esc(v??"")}" placeholder="${ph||""}" inputmode="numeric" style="width:${w||96}px">`;
+    const nO=R.filter(x=>x.dir==="출금").length, sumO=R.filter(x=>x.dir==="출금").reduce((a,x)=>a+x.amt,0), sumI=R.filter(x=>x.dir==="입금").reduce((a,x)=>a+x.amt,0);
+    const codes = bank
+      ? `<div class="jrow"><span>통장 거래처코드${out.acctNo?` <small>(계좌 ${esc(out.acctNo.slice(-6))})</small>`:""}</span>${inp("bank",set.bankCode,"예: 98003")}</div>
+         <div class="jrow"><span>입금 고객 거래처 <small>(108 외상매출금)</small></span>${inp("cust",set.custCode,"10001")}</div>
+         <div class="jrow"><span>카드대금·체크카드 거래처 <small>(253 미지급금 ${R.filter(x=>x.ck==="card").length}건)</small></span>${inp("cardPay",set.cardPay,"예: 744")}</div>`
+      : out.kind==="card"
+        ? Object.keys(set.cards).map(k=>`<div class="jrow"><span>카드 ${esc(k.length>8?k.slice(0,4)+"-…-"+k.slice(-4):k||"(번호 없음)")} <small>${R.filter(x=>x.cno===k).length}건</small></span>${inp("card:"+k,set.cards[k],"예: 99616")}</div>`).join("")
+        : `<div class="jrow"><span>대변 253 거래처</span>${inp("cash",set.cashCode,"10001")}</div>`;
     $("cResult").innerHTML=`
       <div class="kpis">
-        <div class="kpi"><span>전체 (입금 / 출금)</span><b>${R.length}</b><span>${R.length-R.filter(x=>x.dir==="출금").length} / ${R.filter(x=>x.dir==="출금").length}</span></div>
-        <div class="kpi"><span>입금 합계 / 출금 합계</span><b style="font-size:16px">${fmt(ti)} / ${fmt(to)}</b></div>
+        <div class="kpi"><span>${bank?"전체 (입금 / 출금)":"건수"}</span><b>${R.length}</b>${bank?`<span>${R.length-nO} / ${nO}</span>`:""}</div>
+        <div class="kpi"><span>${bank?"입금 / 출금 합계":"합계"}</span><b style="font-size:${bank?15:18}px">${bank?`${fmt(sumI)} / ${fmt(sumO)}`:fmt(R.reduce((a,x)=>a+x.amt,0))}</b></div>
         <div class="kpi red"><span>고액 검토</span><b>${big}</b></div>
         <div class="kpi yel"><span>확인 필요</span><b>${chk}</b></div>
       </div>${learnTxt(out.learned)}
-      <div class="hint" style="margin:-6px 0 12px">${out.corp?"🏢 법인: 대표자 이체 출금 가지급금 · 입금 가수금":"👤 개인사업자: 대표자 이체 인출금"} · 상대 계정 ${out.bankAc} ${esc(CARD.ACCT[out.bankAc]||"")}</div>
-      <div class="panel"><div class="panel-h">검토 필요 <span class="n">${rv.length}</span><span style="margin-left:auto"><button class="dlbtn" id="cDl">⬇ 1차검토 엑셀 받기</button></span></div>
-        <div class="cscroll" style="max-height:380px"><table class="ctbl"><thead><tr><th>구분</th><th>거래일</th><th>입출</th><th>내용</th><th>금액</th><th>계정</th><th>확인할 것</th></tr></thead><tbody>
-        ${rv.map(x=>row(x,`<td>${x.big?"고액":"확인"}</td><td>${esc(x.date.slice(0,10))}</td><td>${x.dir}</td><td>${esc(x.desc)}</td><td class="n">${fmt(x.amt)}</td><td>${x.acct} ${esc(x.nm)}</td><td>${esc(x.flag)}</td>`)).join("")||'<tr><td colspan="7" class="cmsg">검토할 건이 없어요.</td></tr>'}
+      <div class="panel"><div class="panel-h">거래처코드 · 받기<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="dlbtn" id="cDlJr">⬇ 세무사랑 일반전표 (.xls)</button><button class="dlbtn ghost" id="cDl">⬇ 검토용 (원본·${bank?"출금·입금":"편집본"})</button></span></div>
+        <div class="pbody jcodes">${codes}
+          <div class="jrow"><span>사업자등록번호 <small>(양식 위칸)</small></span>${inp("bizno",set.bizno,"000-00-00000",130)}</div>
+          <div class="hint" id="jMiss"></div>
+          <div class="hint">${ent==="법인"?"🏢 법인":"👤 개인사업자"} · ${bank?`출금 차) 계정 / 대) ${out.bankAc} · 입금 차) ${out.bankAc} / 대) 계정`:"차) 업종별 계정 / 대) 253 미지급금"} · 고친 코드는 이 업체 이름으로 기억해요</div>
+        </div></div>
+      <div class="panel"><div class="panel-h">검토 필요 <span class="n">${rv.length}</span></div>
+        <div class="cscroll" style="max-height:360px"><table class="ctbl"><thead><tr><th>구분</th><th>날짜</th>${bank?"<th>입출</th>":""}<th>내용</th><th>금액</th><th>계정</th><th>확인할 것</th></tr></thead><tbody>
+        ${rv.map(x=>row(x,`<td>${x.big?"고액":"확인"}</td><td>${esc(x.date.slice(0,10))}</td>${bank?`<td>${x.dir}</td>`:""}<td>${esc(bank?x.desc:x.name)}</td><td class="n">${fmt(x.amt)}</td><td>${x.acct} ${esc(x.nm)}</td><td>${esc(x.flag)}</td>`)).join("")||`<tr><td colspan="7" class="cmsg">검토할 건이 없어요.</td></tr>`}
         </tbody></table></div></div>
-      <div class="panel"><div class="panel-h">전체 분류 결과 <span class="n">${R.length}</span></div>
-        <div class="cscroll"><table class="ctbl"><thead><tr><th>거래일</th><th>입출</th><th>내용</th><th>금액</th><th>계정</th><th>근거</th></tr></thead><tbody>
-        ${R.map(x=>row(x,`<td>${esc(x.date.slice(0,10))}</td><td>${x.dir}</td><td>${esc(x.desc)}</td><td class="n">${fmt(x.amt)}</td><td>${x.acct} ${esc(x.nm)}</td><td>${esc(x.why)}</td>`)).join("")}
+      <div class="panel"><div class="panel-h">전체 <span class="n">${R.length}</span></div>
+        <div class="cscroll"><table class="ctbl"><thead><tr><th>날짜</th>${bank?"<th>입출</th>":""}<th>내용</th>${bank?"":"<th>업종</th>"}<th>금액</th><th>계정</th><th>근거</th></tr></thead><tbody>
+        ${R.map(x=>row(x,`<td>${esc(x.date.slice(0,10))}</td>${bank?`<td>${x.dir}</td>`:""}<td>${esc(bank?x.desc:x.name)}</td>${bank?"":`<td>${esc(x.up)}</td>`}<td class="n">${fmt(x.amt)}</td><td>${x.acct} ${esc(x.nm)}</td><td>${esc(x.why)}</td>`)).join("")}
         </tbody></table></div></div>`;
+    const miss=()=>{ const m=bank?(!parseInt(set.bankCode)?"통장 거래처코드가 비어 있어요.":""):out.kind==="card"?(Object.values(set.cards).some(v=>!parseInt(v))?"비어 있는 카드 거래처코드가 있어요.":""):""; $("jMiss").innerHTML=m?`<span style="color:var(--red)">⚠ ${m} 그대로 받으면 세무사랑에 거래처 없이 올라가요.</span>`:""; };
+    miss();
+    $("cResult").querySelectorAll(".jcode").forEach(el=>el.addEventListener("input",()=>{
+      const k=el.dataset.k, v=el.value.trim();
+      if(k==="bank"){ set.bankCode=v; if(out.acctNo) coPatch(o.name,{bankCodes:{...(CO()[o.name]||{}).bankCodes,[out.acctNo]:v}}); }
+      else if(k==="cust"){ set.custCode=v; coPatch(o.name,{cust:v}); }
+      else if(k==="cardPay"){ set.cardPay=v; coPatch(o.name,{cardPay:v}); }
+      else if(k==="cash"){ set.cashCode=v; coPatch(o.name,{cash:v}); }
+      else if(k==="bizno"){ set.bizno=v; coPatch(o.name,{bizno:v}); }
+      else if(k.startsWith("card:")){ set.cards[k.slice(5)]=v; coPatch(o.name,{cards:{...(CO()[o.name]||{}).cards,[k.slice(5)]:v}}); }
+      miss();
+    }));
+    $("cDlJr").addEventListener("click",()=>{ try{ CARD.downloadJr(out,o); }catch(err){ $("cErr").innerHTML=`<div class="cerr">${esc(err.message||err)}</div>`; } });
     dlBind();
   }
   function renderEtc({out}){
@@ -1808,7 +2024,7 @@ function cardLibs(){
         </tbody></table></div></div>`;
     dlBind();
   }
-  setKind("card"); setEnt(ent); bizHint();
+  setKind("card"); setEnt(ent); setOut(outMode); bizHint();
 })();
 
 /* ---------- 구글 시트 불러오기 ---------- */
