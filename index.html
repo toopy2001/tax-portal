@@ -557,7 +557,7 @@
       </div>
     </div>
 
-    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-07 (일반전표 변환: 사용자 처리본과 같은 순서·카드사용여부·통장 거래처 입력칸)</footer>
+    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-07 (검토용 엑셀: 확인할 것은 출금·입금·편집본 시트 비고 칸에)</footer>
   </main>
 </div>
 
@@ -1649,18 +1649,17 @@ const CARD = (() => {
       const dr = x => x.dir === "출금" ? [4, out.bankAc, bc] : [3, out.bankAc, bc];                                // 통장 103 줄 (출금 대변 4 · 입금 차변 3)
       const cr = x => x.dir === "출금" ? [3, x.acct, codeOf(x, bc, cu, cp)] : [4, x.acct, codeOf(x, bc, cu, cp)];  // 상대 계정 줄
       const O = out.res.filter(x => x.dir === "출금"), I = out.res.filter(x => x.dir === "입금");
-      const H = [...hdr, "대차", "계정과목", "거래처"];
+      const H = [...hdr, "대차", "계정과목", "거래처", "비고"];
       const color = x => x.flag ? (x.big ? "F8CBAD" : "FFF2CC") : null;
-      const block = list => ({ rows: [...list.map(x => [...rawRow(x), ...dr(x)]), ...list.map(x => [...rawRow(x), ...cr(x)])], fill: (row, i) => color(list[i % list.length]) });
-      const all = out.res.flatMap(x => [[...rawRow(x), ...dr(x)], [...rawRow(x), ...cr(x)]]);
+      const note = x => x.flag ? `${x.flag} (${x.acct} ${x.nm})` : null;   // 확인할 것은 상대 계정 줄 비고에
+      const block = list => ({ rows: [...list.map(x => [...rawRow(x), ...dr(x), null]), ...list.map(x => [...rawRow(x), ...cr(x), note(x)])], fill: (row, i) => color(list[i % list.length]) });
+      const all = out.res.flatMap(x => [[...rawRow(x), ...dr(x), null], [...rawRow(x), ...cr(x), note(x)]]);
       const bO = block(O), bI = block(I);
       return [
         { title: "통장(대차)", head: H, rows: all, fill: (row, i) => color(out.res[i >> 1]), filter: true },
         { title: "원본", head: hdr, rows: out.res.map(rawRow) },
         { title: "출금", head: H, rows: bO.rows, fill: bO.fill, filter: true },
         { title: "입금", head: H, rows: bI.rows, fill: bI.fill, filter: true },
-        { title: "검토 필요", head: ["구분","거래일","입출","내용","금액","계정","거래처","근거","확인할 것"],
-          rows: review.map(x => [x.big ? "고액" : "확인", x.date, x.dir, x.desc, x.amt, `${x.acct} ${x.nm}`, codeOf(x, bc, cu, cp), x.why, x.flag]), fill: row => row[0] === "고액" ? "F8CBAD" : null, filter: true },
       ];
     }
     const cc = set.cards || out.cards, cash = parseInt(set.cashCode) || out.cashCode, use = out.kind === "card" ? 4 : 5;
@@ -1670,12 +1669,10 @@ const CARD = (() => {
     const code = x => out.kind === "card" ? (parseInt(cc[x.cno]) || null) : cash;
     const n = out.res.length;
     return [
-      { title: "편집본", head: [...head, "대차", "계정과목", "거래처", "카드사용여부"],
-        rows: [...out.res.map(x => [...base(x), 4, 253, code(x), null]), ...out.res.map(x => [...base(x), 3, x.acct, null, use])],
+      { title: "편집본", head: [...head, "대차", "계정과목", "거래처", "카드사용여부", "비고"],
+        rows: [...out.res.map(x => [...base(x), 4, 253, code(x), null, null]), ...out.res.map(x => [...base(x), 3, x.acct, null, use, x.flag ? `${x.flag} (${x.why})` : null])],
         fill: (row, i) => { const x = out.res[i % n]; return i >= n && x.flag ? (x.big ? "F8CBAD" : "FFF2CC") : null; }, filter: true },
       { title: "원본", head: out.orig, rows: out.res.map(x => out.orig.map(h => x.raw[h] ?? null)) },
-      { title: "검토 필요", head: ["구분", ...head, "계정", "근거", "확인할 것"],
-        rows: review.map(x => [x.big ? "고액" : "확인", ...base(x), `${x.acct} ${x.nm}`, x.why, x.flag]), fill: row => row[0] === "고액" ? "F8CBAD" : null, filter: true },
     ];
   }
 
@@ -1982,7 +1979,7 @@ function cardLibs(){
         <div class="kpi red"><span>고액 검토</span><b>${big}</b></div>
         <div class="kpi yel"><span>확인 필요</span><b>${chk}</b></div>
       </div>${learnTxt(out.learned)}
-      <div class="panel"><div class="panel-h">거래처코드 · 받기<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="dlbtn" id="cDlJr">⬇ 세무사랑 일반전표 (.xls)</button><button class="dlbtn ghost" id="cDl">⬇ 검토용 (원본·${bank?"출금·입금":"편집본"})</button></span></div>
+      <div class="panel"><div class="panel-h">거래처코드 · 받기<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="dlbtn" id="cDlJr">⬇ 세무사랑 일반전표 (.xls)</button><button class="dlbtn ghost" id="cDl">⬇ 검토용 (원본·${bank?"출금·입금":"편집본"} · 비고에 확인할 것)</button></span></div>
         <div class="pbody jcodes">${codes}
           <div class="jrow"><span>사업자등록번호 <small>(양식 위칸)</small></span>${inp("bizno",set.bizno,"000-00-00000",130)}</div>
           <div class="hint" id="jMiss"></div>
