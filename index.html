@@ -504,7 +504,7 @@
             </div>
             <div class="field" id="cOutF">
               <label>만들 파일</label>
-              <div class="seg" id="cOut"><button data-o="jr" class="on">📒 일반전표 (전부)</button><button data-o="buy">🧾 매입매출 (공제·불공제)</button></div>
+              <div class="seg" id="cOut"><button data-o="buy">🧾 매입세액공제 받는 곳</button><button data-o="jr" class="on">📒 공제 안 받는 곳 (전부 불공제)</button></div>
               <div class="hint" id="cOutH"></div>
             </div>
             <div id="cBuy">
@@ -525,6 +525,7 @@
             <div id="cBank" class="hidden">
               <div class="row2">
                 <div class="field"><label>② 대표자 이름</label><input type="text" id="bOwner" placeholder="예: 홍길동"><div class="hint" id="bOwnerH"></div></div>
+                <div class="field"><label>통장 거래처코드 <span style="color:var(--red)">*</span></label><input type="text" id="bCode" inputmode="numeric" placeholder="예: 98003"><div class="hint">세무사랑에 등록한 이 통장의 거래처코드 → 103 줄 옆 거래처에 들어가요</div></div>
                 <div class="field"><label>통장 계정코드</label><input type="text" id="bAcct" inputmode="numeric" placeholder="103"><div class="hint">보통예금 103 (정기예금 등이면 그 코드)</div></div>
               </div>
             </div>
@@ -556,7 +557,7 @@
       </div>
     </div>
 
-    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-07 (카드·현금영수증·통장 → 세무사랑 일반전표 변환)</footer>
+    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-07 (일반전표 변환: 사용자 처리본과 같은 순서·카드사용여부·통장 거래처 입력칸)</footer>
   </main>
 </div>
 
@@ -1503,10 +1504,12 @@ const CARD = (() => {
     }
     const L = histBooks && histBooks.length ? jrLearn(histBooks) : { buy: {}, cards: {}, bank: {}, n: 0 };
     const big = opts.big || 300000, res = [];
+    const done = t.hdr.includes("대차");   // 이미 처리한 파일이면 대변(4) 줄만 원본으로
     for (const raw of t.rows) {
+      if (done && s(raw["대차"]).trim() && s(raw["대차"]).trim() !== "4") continue;
       const g = k => raw[K0.map[k]] ?? raw[k];
       const date = s(g("승인일자")).slice(0, 19), name = s(g("가맹점명")).trim();
-      if (!date || !name || !date8(date)) continue;
+      if (!date || !date8(date)) continue;
       const amt = num(raw["합계"] ?? raw["매입금액"]) || (num(raw["공급가액"]) + num(raw["세액"] ?? raw["부가세"]) + num(raw["봉사료"]));
       if (!amt) continue;
       const up = s(g("업종")), text = `${up} ${s(g("업태"))} ${name}`, biz = bn(g("가맹점사업자번호"));
@@ -1545,7 +1548,7 @@ const CARD = (() => {
       const hdr = (aoa[i] || []).map((x, j) => x == null || x === "" ? `c${j}` : clean(x));
       const stop = hasCol(h, /^대차$/);   // 이미 처리한 파일(대차·계정과목 칸)이면 그 앞 칸까지만 원본으로
       const rows = aoa.slice(i + 1).filter(r => r && r[di] != null && r[di] !== "" && date8(r[di]));
-      return { hdr: stop >= 0 ? hdr.slice(0, stop) : hdr, rows, di, oi, ii, ai, ki, desc, mi, ji, bi: hasCol(h, /잔액/) };
+      return { hdr: stop >= 0 ? hdr.slice(0, stop) : hdr, rows, di, oi, ii, ai, ki, desc, mi, ji, bi: hasCol(h, /잔액/), done: stop >= 0, stop };
     }
     return null;
   }
@@ -1557,7 +1560,7 @@ const CARD = (() => {
     const bankCode = parseInt(opts.bankCode) || L.bankCode || null, cust = parseInt(opts.custCode) || 10001;
     const res = [], seen = new Set();
     for (const row of t.rows) {
-      const key = JSON.stringify(row); if (seen.has(key)) continue; seen.add(key);   // 처리본처럼 두 줄씩 있으면 한 번만
+      if (t.done) { const key = JSON.stringify(row.slice(0, t.stop)); if (seen.has(key)) continue; seen.add(key); }   // 이미 처리한 파일(두 줄씩)이면 한 번만
       let out = 0, inn = 0;
       if (t.oi >= 0) { out = num(row[t.oi]); inn = num(row[t.ii]); }
       else { const a = num(row[t.ai]), k = s(row[t.ki]); if (/출|지급|인출/.test(k)) out = a; else inn = a; }
@@ -1600,20 +1603,19 @@ const CARD = (() => {
   const codeOf = (x, bc, cust, cp) => x.ck === "bank" ? (bc || null) : x.ck === "cust" ? (cust || null) : x.ck === "card" ? (cp || x.code || null) : (x.code || null);
   /* 세무사랑 '엑셀자료 일반전표전송' 행 (차변 3 · 대변 4) */
   function jrLines(out, set) {
-    const L = [], line = (d, g, a, c, t, amt) => { const r = new Array(28).fill(null); r[0] = d; r[1] = g; r[2] = a; r[4] = c || null; r[7] = s(t).slice(0, 40) || null; r[8] = amt; return r; };
+    const L = [], line = (d, g, a, c, t, amt, u) => { const r = new Array(28).fill(null); r[0] = d; r[1] = g; r[2] = a; r[4] = c || null; r[7] = s(t).slice(0, 40) || null; r[8] = amt; if (u) r[24] = u; return r; };
     if (out.kind === "bank") {
       const bc = parseInt(set.bankCode) || out.bankCode, cu = parseInt(set.custCode) || out.cust, cp = parseInt(set.cardPay) || out.cardPay;
       for (const x of out.res) {
         const c = codeOf(x, bc, cu, cp);
-        if (x.dir === "출금") { L.push(line(x.d8, 3, x.acct, c, x.memo, x.amt)); L.push(line(x.d8, 4, out.bankAc, bc, x.memo, x.amt)); }
+        if (x.dir === "출금") { L.push(line(x.d8, 4, out.bankAc, bc, x.memo, x.amt)); L.push(line(x.d8, 3, x.acct, c, x.memo, x.amt)); }
         else { L.push(line(x.d8, 3, out.bankAc, bc, x.memo, x.amt)); L.push(line(x.d8, 4, x.acct, c, x.memo, x.amt)); }
       }
     } else {
       const cc = set.cards || out.cards, cash = parseInt(set.cashCode) || out.cashCode;
-      for (const x of out.res) {
-        L.push(line(x.d8, 3, x.acct, null, x.name, x.amt));
-        L.push(line(x.d8, 4, 253, out.kind === "card" ? (parseInt(cc[x.cno]) || null) : cash, x.name, x.amt));
-      }
+      const use = out.kind === "card" ? 4 : 5;   // 카드사용여부: 카드 4 · 현금영수증 5 (차변 줄)
+      for (const x of out.res) L.push(line(x.d8, 4, 253, out.kind === "card" ? (parseInt(cc[x.cno]) || null) : cash, x.name, x.amt));
+      for (const x of out.res) L.push(line(x.d8, 3, x.acct, null, x.name, x.amt, use));
     }
     return L;
   }
@@ -1641,31 +1643,39 @@ const CARD = (() => {
     const bc = parseInt(set.bankCode) || out.bankCode, cu = parseInt(set.custCode) || out.cust, cp = parseInt(set.cardPay) || out.cardPay;
     const review = out.res.filter(x => x.flag).sort((a, b) => (b.big - a.big) || (Math.abs(b.amt) - Math.abs(a.amt)));
     if (out.kind === "bank") {
+      // 사용자 방식: 원본 → 출금/입금 시트 → 대차·계정과목·거래처 칸 → 통장내역 두 번 복사(먼저 통장 103 줄, 다음 상대 계정 줄) → No. 순으로 합침
       const hdr = out.t.hdr.filter(h => !/^c\d+$/.test(h)), idx = hdr.map(h => out.t.hdr.indexOf(h));
       const rawRow = x => idx.map(j => x.raw[j] ?? null);
-      const two = list => [...list.map(x => [...rawRow(x), x.dir === "출금" ? 4 : 3, out.bankAc, bc, x.flag || null]),
-                           ...list.map(x => [...rawRow(x), x.dir === "출금" ? 3 : 4, x.acct, codeOf(x, bc, cu, cp), x.flag || null])];
+      const dr = x => x.dir === "출금" ? [4, out.bankAc, bc] : [3, out.bankAc, bc];                                // 통장 103 줄 (출금 대변 4 · 입금 차변 3)
+      const cr = x => x.dir === "출금" ? [3, x.acct, codeOf(x, bc, cu, cp)] : [4, x.acct, codeOf(x, bc, cu, cp)];  // 상대 계정 줄
       const O = out.res.filter(x => x.dir === "출금"), I = out.res.filter(x => x.dir === "입금");
-      const fill = row => row[row.length - 1] ? (/고액/.test(row[row.length - 1]) ? "F8CBAD" : "FFF2CC") : null;
+      const H = [...hdr, "대차", "계정과목", "거래처"];
+      const color = x => x.flag ? (x.big ? "F8CBAD" : "FFF2CC") : null;
+      const block = list => ({ rows: [...list.map(x => [...rawRow(x), ...dr(x)]), ...list.map(x => [...rawRow(x), ...cr(x)])], fill: (row, i) => color(list[i % list.length]) });
+      const all = out.res.flatMap(x => [[...rawRow(x), ...dr(x)], [...rawRow(x), ...cr(x)]]);
+      const bO = block(O), bI = block(I);
       return [
+        { title: "통장(대차)", head: H, rows: all, fill: (row, i) => color(out.res[i >> 1]), filter: true },
+        { title: "원본", head: hdr, rows: out.res.map(rawRow) },
+        { title: "출금", head: H, rows: bO.rows, fill: bO.fill, filter: true },
+        { title: "입금", head: H, rows: bI.rows, fill: bI.fill, filter: true },
         { title: "검토 필요", head: ["구분","거래일","입출","내용","금액","계정","거래처","근거","확인할 것"],
           rows: review.map(x => [x.big ? "고액" : "확인", x.date, x.dir, x.desc, x.amt, `${x.acct} ${x.nm}`, codeOf(x, bc, cu, cp), x.why, x.flag]), fill: row => row[0] === "고액" ? "F8CBAD" : null, filter: true },
-        { title: "원본", head: hdr, rows: out.res.map(rawRow) },
-        { title: "출금", head: [...hdr, "대차", "계정과목", "거래처", "검토"], rows: two(O), fill, filter: true },
-        { title: "입금", head: [...hdr, "대차", "계정과목", "거래처", "검토"], rows: two(I), fill, filter: true },
       ];
     }
-    const cc = set.cards || out.cards, cash = parseInt(set.cashCode) || out.cashCode;
-    const head = out.kind === "card" ? ["승인일자","카드번호","가맹점명","합계","업태","업종"] : ["매입일시","가맹점명","업종","업태","매입금액"];
-    const base = x => out.kind === "card" ? [x.date, x.raw["카드번호"], x.name, x.amt, x.raw["업태"], x.up] : [x.date, x.name, x.up, x.raw["업태"], x.amt];
+    const cc = set.cards || out.cards, cash = parseInt(set.cashCode) || out.cashCode, use = out.kind === "card" ? 4 : 5;
+    const head = out.kind === "card" ? ["승인일자","카드사","카드번호","가맹점사업자번호","가맹점명","합계","업태","업종"] : ["매입일시","가맹점명","업종코드","업종","업태","매입금액"];
+    const base = x => out.kind === "card" ? [x.date, x.raw["카드사"] ?? null, x.raw["카드번호"], x.raw["가맹점사업자번호"] ?? null, x.name, x.amt, x.raw["업태"], x.up]
+                                          : [x.date, x.name, x.raw["업종코드"] ?? null, x.up, x.raw["업태"], x.amt];
     const code = x => out.kind === "card" ? (parseInt(cc[x.cno]) || null) : cash;
+    const n = out.res.length;
     return [
+      { title: "편집본", head: [...head, "대차", "계정과목", "거래처", "카드사용여부"],
+        rows: [...out.res.map(x => [...base(x), 4, 253, code(x), null]), ...out.res.map(x => [...base(x), 3, x.acct, null, use])],
+        fill: (row, i) => { const x = out.res[i % n]; return i >= n && x.flag ? (x.big ? "F8CBAD" : "FFF2CC") : null; }, filter: true },
+      { title: "원본", head: out.orig, rows: out.res.map(x => out.orig.map(h => x.raw[h] ?? null)) },
       { title: "검토 필요", head: ["구분", ...head, "계정", "근거", "확인할 것"],
         rows: review.map(x => [x.big ? "고액" : "확인", ...base(x), `${x.acct} ${x.nm}`, x.why, x.flag]), fill: row => row[0] === "고액" ? "F8CBAD" : null, filter: true },
-      { title: "편집본", head: [...head, "대차", "계정과목", "거래처", "구분 이유"],
-        rows: [...out.res.map(x => [...base(x), 4, 253, code(x), null]), ...out.res.map(x => [...base(x), 3, x.acct, null, x.why])],
-        fill: (row, i) => { const x = out.res[i % out.res.length]; return i >= out.res.length && x.flag ? (x.big ? "F8CBAD" : "FFF2CC") : null; }, filter: true },
-      { title: "원본", head: out.orig, rows: out.res.map(x => out.orig.map(h => x.raw[h] ?? null)) },
     ];
   }
 
@@ -1891,7 +1901,7 @@ function cardLibs(){
     $("cOutF").classList.toggle("hidden",k==="etc"||k==="bank"); $("cBuy").classList.toggle("hidden",k==="etc"||k==="bank"||outMode==="jr"); $("cEtc").classList.toggle("hidden",k!=="etc"); $("cBank").classList.toggle("hidden",k!=="bank");
     $("cBig").value=t.big; $("cHist").value=""; $("cFile").value=""; setFile(null); $("cErr").innerHTML=""; last=null; empty();
   }
-  const OUTH={jr:"차) 업종별 비용 / 대) 253 미지급금(카드별 거래처) → 세무사랑 '엑셀자료 일반전표전송' 파일", buy:"공제분은 57 카과·61 현과, 불공제는 일반 → 세무사랑 카드 매입 업로드 양식"};
+  const OUTH={jr:"전부 불공제 → 일반전표: 차) 업종별 비용 / 대) 253 미지급금(카드별 거래처) → 세무사랑 '엑셀자료 일반전표전송' 파일", buy:"공제·불공제 여부를 판단해 공제분은 57 카과·61 현과, 불공제는 일반 → 세무사랑 카드 매입 업로드 양식"};
   const setOut=o=>{ outMode=o; $("cOut").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.o===o)); $("cOutH").textContent=OUTH[o];
     try{ localStorage.setItem("cardOut",o); }catch(_){} $("cBuy").classList.toggle("hidden",kind==="etc"||kind==="bank"||o==="jr"); if(last&&kind!=="etc"&&kind!=="bank"){ last=null; empty(); } };
   $("cOut").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b&&b.dataset.o!==outMode) setOut(b.dataset.o); });
@@ -1913,7 +1923,7 @@ function cardLibs(){
   const saveCo=()=>{ const n=$("cName").value.trim(); if(!n||kind==="etc") return; try{ const all=CO(); const o0=all[n]||{}; all[n]={...o0,ent,out:outMode,biz:kind==="bank"?(o0.biz||""):$("cBiz").value.trim(),goods:kind==="bank"?(o0.goods||""):$("cGoods").value.trim(),prof:kind==="bank"?(o0.prof||prof):prof,owner:$("bOwner").value.trim()||o0.owner||""}; localStorage.setItem("cardCo",JSON.stringify(all)); }catch(e){} };
   $("cBig").addEventListener("input",e=>{ const v=e.target.value.replace(/[^0-9]/g,""); e.target.value=v?Number(v).toLocaleString("ko-KR"):""; });
   const fmt=v=>Math.round(v).toLocaleString("ko-KR");
-  const opts=()=>({kind, ent, out:outMode, owner:$("bOwner").value.trim(), bankAcct:$("bAcct").value.trim(), profile:prof, name:$("cName").value.trim(), big:parseInt(($("cBig").value||"0").replace(/,/g,""))||(kind==="etc"?3000000:kind==="bank"?1000000:300000), history:[...$("cHist").files],
+  const opts=()=>({kind, ent, out:outMode, owner:$("bOwner").value.trim(), bankAcct:$("bAcct").value.trim(), bankCode:$("bCode").value.trim(), profile:prof, name:$("cName").value.trim(), big:parseInt(($("cBig").value||"0").replace(/,/g,""))||(kind==="etc"?3000000:kind==="bank"?1000000:300000), history:[...$("cHist").files],
     biz:$("cBiz").value.trim(), goods:$("cGoods").value.trim(), code:$("eCode").value.trim(), expRate:parseFloat($("eExp").value), attr:$("eAttr").value, payDate:$("ePay").value});
   $("cRun").addEventListener("click",async()=>{
     $("cErr").innerHTML=""; $("cRun").disabled=true; $("cRun").textContent="검토 중…";
@@ -1952,7 +1962,7 @@ function cardLibs(){
     const {out,o}=L, R=out.res, co=CO()[o.name]||{}, bank=out.kind==="bank";
     const set=o.set={bizno:co.bizno||"", coName:o.name, cards:{...out.cards}, cashCode:co.cash||out.cashCode||10001, bankCode:"", custCode:co.cust||out.cust||10001, cardPay:co.cardPay||out.cardPay||""};
     if(out.kind==="card") for(const k in set.cards) if(!set.cards[k]&&co.cards&&co.cards[k]) set.cards[k]=co.cards[k];
-    if(bank) set.bankCode=((co.bankCodes||{})[out.acctNo])||out.bankCode||"";
+    if(bank) set.bankCode=o.bankCode||((co.bankCodes||{})[out.acctNo])||out.bankCode||"";
     const big=R.filter(x=>x.big).length, chk=R.filter(x=>x.flag&&!x.big).length;
     const rv=R.filter(x=>x.flag).sort((a,b)=>(b.big-a.big)||(Math.abs(b.amt)-Math.abs(a.amt)));
     const row=(x,cols)=>`<tr class="${x.big?"r-big":x.flag?"r-chk":""}">${cols}</tr>`;
@@ -1990,7 +2000,7 @@ function cardLibs(){
     miss();
     $("cResult").querySelectorAll(".jcode").forEach(el=>el.addEventListener("input",()=>{
       const k=el.dataset.k, v=el.value.trim();
-      if(k==="bank"){ set.bankCode=v; if(out.acctNo) coPatch(o.name,{bankCodes:{...(CO()[o.name]||{}).bankCodes,[out.acctNo]:v}}); }
+      if(k==="bank"){ set.bankCode=v; $("bCode").value=v; if(out.acctNo) coPatch(o.name,{bankCodes:{...(CO()[o.name]||{}).bankCodes,[out.acctNo]:v}}); }
       else if(k==="cust"){ set.custCode=v; coPatch(o.name,{cust:v}); }
       else if(k==="cardPay"){ set.cardPay=v; coPatch(o.name,{cardPay:v}); }
       else if(k==="cash"){ set.cashCode=v; coPatch(o.name,{cash:v}); }
