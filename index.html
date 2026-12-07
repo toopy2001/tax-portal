@@ -557,7 +557,7 @@
       </div>
     </div>
 
-    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-07 (일반전표 변환: 검토용 엑셀 하나만 받기)</footer>
+    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-08 (신고기한: 2월 말일 지급명세서·고정 공휴일 연장)</footer>
   </main>
 </div>
 
@@ -612,7 +612,7 @@ let SAMU = [{"n":"신규 수임 (기장대리 시작)","d":"새 고객의 기장
 
 const DEADLINES = {
   1:["1/10 원천세(반기납부 포함)","1/25 부가세 2기 확정신고(개인·법인)"],
-  2:["2/10 원천세","2/10 면세사업자 사업장현황신고","2월 급여 지급 시 연말정산"],
+  2:["2/10 원천세","2/10 면세사업자 사업장현황신고","2/말 이자·배당·기타소득 지급명세서 제출","2월 급여 지급 시 연말정산"],
   3:["3/10 원천세 + 근로·퇴직·사업소득 지급명세서 제출","3/31 법인세 신고(12월 결산법인)"],
   4:["4/10 원천세","4/25 부가세 1기 예정신고(법인)","4/30 법인 지방소득세"],
   5:["5/10 원천세","5/31 종합소득세·개인 지방소득세 (성실신고 대상은 6/30)"],
@@ -624,6 +624,12 @@ const DEADLINES = {
   11:["11/10 원천세","11/30 종합소득세 중간예납 고지분 납부"],
   12:["12/10 원천세","12/15 종합부동산세 납부"],
 };
+/* 기한 문구 앞의 날짜 읽기: 「m/d」 또는 「m/말」(그 달 말일 — 2월 말일 지급명세서, 소득세법 제164조①, 2026-12-08) */
+const DL_RE=/^(\d{1,2})\/(\d{1,2}|말)\s*/;
+function dlDate(g,y){ return g[2]==="말" ? new Date(y,+g[1],0) : new Date(y,+g[1]-1,+g[2]); }
+/* 날짜가 정해진 공휴일(공휴일에 관한 법률 제2조·국경일에 관한 법률 제2조, 노동절·제헌절 포함). 설·추석·부처님오신날·대체공휴일·선거일은 따로 확인 */
+const FIXED_HOLI=new Set(["1-1","3-1","5-1","5-5","6-6","7-17","8-15","10-3","10-9","12-25"]);
+function dlOff(d){ return d.getDay()===0||d.getDay()===6||FIXED_HOLI.has((d.getMonth()+1)+"-"+d.getDate()); }
 
 /* ---------- 메뉴 ---------- */
 const ICONS = {
@@ -696,18 +702,18 @@ function renderNav(){
 function renderToday(){
   const now=new Date(), m=now.getMonth()+1;
   document.getElementById("todayH").innerHTML = `${m}월 신고기한 <span>${now.getMonth()+1}.${now.getDate()}</span>`;
-  /* 기한이 토·일이면 다음 날(월)로 표시 — 국세기본법 제5조①. 공휴일·대체공휴일은 따로 확인 */
+  /* 기한이 토·일·날짜 고정 공휴일이면 다음 날로 표시 — 국세기본법 제5조①. 설·추석·대체공휴일은 따로 확인 */
   const t0=new Date(now.getFullYear(),now.getMonth(),now.getDate()), WD="일월화수목금토";
   const item=(x,y)=>{
-    const g=/^(\d{1,2})\/(\d{1,2})\s*/.exec(x);
+    const g=DL_RE.exec(x);
     if(!g) return {html:`<li>${esc(x)}</li>`,diff:null};
-    let d=new Date(y,+g[1]-1,+g[2]); const orig=new Date(d);
-    while(d.getDay()===0||d.getDay()===6) d.setDate(d.getDate()+1);
+    let d=dlDate(g,y); const orig=new Date(d);
+    while(dlOff(d)) d.setDate(d.getDate()+1);
     const diff=Math.round((d-t0)/86400000);
     const moved=d.getTime()!==orig.getTime();
     const head=`${d.getMonth()+1}/${d.getDate()}(${WD[d.getDay()]})`;
     const badge=diff<0?`<i class="dl-b past">지남</i>`:diff===0?`<i class="dl-b now">오늘</i>`:`<i class="dl-b">D-${diff}</i>`;
-    const note=moved?` <small class="dl-mv" title="원래 기한 ${g[1]}/${g[2]}이 주말이라 다음 날로 연장 (국세기본법 제5조)">← ${g[1]}/${g[2]} 주말</small>`:"";
+    const note=moved?` <small class="dl-mv" title="원래 기한 ${orig.getMonth()+1}/${orig.getDate()}이 주말·공휴일이라 다음 날로 연장 (국세기본법 제5조)">← ${orig.getMonth()+1}/${orig.getDate()} 휴일</small>`:"";
     return {html:`<li class="${diff<0?"dl-past":""}">${badge}${esc(head+" "+x.slice(g[0].length))}${note}</li>`,diff};
   };
   let html = DEADLINES[m].map(x=>item(x,now.getFullYear()).html).join("");
@@ -2113,13 +2119,13 @@ function parseDay(t){
   const m=String(t||"").match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
   return m ? new Date(+m[1], +m[2]-1, +m[3]) : null;
 }
-function lawDeadlines(days){   // 앞으로 days일 안의 신고기한 (토·일이면 다음 월요일 — 국세기본법 제5조①)
+function lawDeadlines(days){   // 앞으로 days일 안의 신고기한 (토·일·날짜 고정 공휴일이면 다음 날 — 국세기본법 제5조①)
   const now=new Date(), t0=new Date(now.getFullYear(),now.getMonth(),now.getDate()), out=[];
   for(let k=0;k<2;k++){
     const y=now.getFullYear()+(now.getMonth()+k>11?1:0), m=(now.getMonth()+k)%12+1;
     (DEADLINES[m]||[]).forEach(x=>{
-      const g=/^(\d{1,2})\/(\d{1,2})\s*/.exec(x); if(!g) return;
-      const d=new Date(y,+g[1]-1,+g[2]); while(d.getDay()===0||d.getDay()===6) d.setDate(d.getDate()+1);
+      const g=DL_RE.exec(x); if(!g) return;
+      const d=dlDate(g,y); while(dlOff(d)) d.setDate(d.getDate()+1);
       const diff=Math.round((d-t0)/86400000);
       if(diff>=0&&diff<=days) out.push({d,t:x.slice(g[0].length),m:"",law:true});
     });
@@ -2164,7 +2170,7 @@ function renderTodo(){
     return `<li class="${x.at?"tdone":""}">${ck}<span class="dday ${cls}">${lab}</span><span class="tdate">${x.d.getMonth()+1}.${x.d.getDate()} (${W[x.d.getDay()]})</span><span class="ttxt">${esc(x.t)}${x.m?`<span>${esc(x.m)}</span>`:""}${x.law&&procForDeadline(x.t)?`<button type="button" class="tproc" data-proc="${esc(procForDeadline(x.t))}" title="업무 절차 「${esc(procForDeadline(x.t))}」 보기">절차 ›</button>`:""}</span>${x.k?`<button class="tdel" data-k="${esc(x.k)}" title="목록에서 삭제" aria-label="삭제">✕</button>`:""}</li>`;
   };
   const col=(title,cls,list,hint,empty)=>`<div class="tcol ${cls}"><div class="todo-h">${title} <span class="n">${list.filter(x=>!x.at).length}</span><small>${hint}</small></div><ul>${list.length?list.map(li).join(""):`<li class="tempty">${empty}</li>`}</ul></div>`;
-  box.innerHTML=`<div class="todo two${solo?" solo":""}">${solo?"":col("📌 내 할 일","mine",mine,"□ 완료 표시 · ✕ 삭제","등록된 할 일이 없어요")}${col("🗓 다가오는 신고기한","law",law,"2주 안 · 주말이면 다음 월요일","2주 안에 신고기한이 없어요")}</div>`;
+  box.innerHTML=`<div class="todo two${solo?" solo":""}">${solo?"":col("📌 내 할 일","mine",mine,"□ 완료 표시 · ✕ 삭제","등록된 할 일이 없어요")}${col("🗓 다가오는 신고기한","law",law,"2주 안 · 주말·공휴일이면 다음 날","2주 안에 신고기한이 없어요")}</div>`;
   box.querySelectorAll(".tck").forEach(b=>b.onclick=()=>toggleTodo(b.dataset.k));
   box.querySelectorAll(".tdel").forEach(b=>b.onclick=()=>deleteTodo(b.dataset.k));
   box.querySelectorAll(".tproc").forEach(b=>b.onclick=()=>{ sel.procs=b.dataset.proc; store.set("taxSel",sel); document.getElementById("q").value=""; go("procs"); });
