@@ -557,7 +557,7 @@
       </div>
     </div>
 
-    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-07 (검토용 엑셀: 확인할 것은 출금·입금·편집본 시트 비고 칸에)</footer>
+    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-07 (일반전표 변환: 검토용 엑셀 하나만 받기)</footer>
   </main>
 </div>
 
@@ -1898,7 +1898,7 @@ function cardLibs(){
     $("cOutF").classList.toggle("hidden",k==="etc"||k==="bank"); $("cBuy").classList.toggle("hidden",k==="etc"||k==="bank"||outMode==="jr"); $("cEtc").classList.toggle("hidden",k!=="etc"); $("cBank").classList.toggle("hidden",k!=="bank");
     $("cBig").value=t.big; $("cHist").value=""; $("cFile").value=""; setFile(null); $("cErr").innerHTML=""; last=null; empty();
   }
-  const OUTH={jr:"전부 불공제 → 일반전표: 차) 업종별 비용 / 대) 253 미지급금(카드별 거래처) → 세무사랑 '엑셀자료 일반전표전송' 파일", buy:"공제·불공제 여부를 판단해 공제분은 57 카과·61 현과, 불공제는 일반 → 세무사랑 카드 매입 업로드 양식"};
+  const OUTH={jr:"전부 불공제 → 일반전표: 차) 업종별 비용 / 대) 253 미지급금(카드별 거래처) → 편집본 시트", buy:"공제·불공제 여부를 판단해 공제분은 57 카과·61 현과, 불공제는 일반 → 세무사랑 카드 매입 업로드 양식"};
   const setOut=o=>{ outMode=o; $("cOut").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.o===o)); $("cOutH").textContent=OUTH[o];
     try{ localStorage.setItem("cardOut",o); }catch(_){} $("cBuy").classList.toggle("hidden",kind==="etc"||kind==="bank"||o==="jr"); if(last&&kind!=="etc"&&kind!=="bank"){ last=null; empty(); } };
   $("cOut").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b&&b.dataset.o!==outMode) setOut(b.dataset.o); });
@@ -1979,9 +1979,9 @@ function cardLibs(){
         <div class="kpi red"><span>고액 검토</span><b>${big}</b></div>
         <div class="kpi yel"><span>확인 필요</span><b>${chk}</b></div>
       </div>${learnTxt(out.learned)}
-      <div class="panel"><div class="panel-h">거래처코드 · 받기<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="dlbtn" id="cDlJr">⬇ 세무사랑 일반전표 (.xls)</button><button class="dlbtn ghost" id="cDl">⬇ 검토용 (원본·${bank?"출금·입금":"편집본"} · 비고에 확인할 것)</button></span></div>
+      <div class="panel"><div class="panel-h">거래처코드 · 엑셀 받기<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="dlbtn" id="cDl">⬇ 엑셀 받기 (원본·${bank?"출금·입금":"편집본"} · 비고에 확인할 것)</button></span></div>
         <div class="pbody jcodes">${codes}
-          <div class="jrow"><span>사업자등록번호 <small>(양식 위칸)</small></span>${inp("bizno",set.bizno,"000-00-00000",130)}</div>
+          
           <div class="hint" id="jMiss"></div>
           <div class="hint">${ent==="법인"?"🏢 법인":"👤 개인사업자"} · ${bank?`출금 차) 계정 / 대) ${out.bankAc} · 입금 차) ${out.bankAc} / 대) 계정`:"차) 업종별 계정 / 대) 253 미지급금"} · 고친 코드는 이 업체 이름으로 기억해요</div>
         </div></div>
@@ -1993,7 +1993,7 @@ function cardLibs(){
         <div class="cscroll"><table class="ctbl"><thead><tr><th>날짜</th>${bank?"<th>입출</th>":""}<th>내용</th>${bank?"":"<th>업종</th>"}<th>금액</th><th>계정</th><th>근거</th></tr></thead><tbody>
         ${R.map(x=>row(x,`<td>${esc(x.date.slice(0,10))}</td>${bank?`<td>${x.dir}</td>`:""}<td>${esc(bank?x.desc:x.name)}</td>${bank?"":`<td>${esc(x.up)}</td>`}<td class="n">${fmt(x.amt)}</td><td>${x.acct} ${esc(x.nm)}</td><td>${esc(x.why)}</td>`)).join("")}
         </tbody></table></div></div>`;
-    const miss=()=>{ const m=bank?(!parseInt(set.bankCode)?"통장 거래처코드가 비어 있어요.":""):out.kind==="card"?(Object.values(set.cards).some(v=>!parseInt(v))?"비어 있는 카드 거래처코드가 있어요.":""):""; $("jMiss").innerHTML=m?`<span style="color:var(--red)">⚠ ${m} 그대로 받으면 세무사랑에 거래처 없이 올라가요.</span>`:""; };
+    const miss=()=>{ const m=bank?(!parseInt(set.bankCode)?"통장 거래처코드가 비어 있어요.":""):out.kind==="card"?(Object.values(set.cards).some(v=>!parseInt(v))?"비어 있는 카드 거래처코드가 있어요.":""):""; $("jMiss").innerHTML=m?`<span style="color:var(--red)">⚠ ${m} 그대로 받으면 거래처 칸이 비어 있어요.</span>`:""; };
     miss();
     $("cResult").querySelectorAll(".jcode").forEach(el=>el.addEventListener("input",()=>{
       const k=el.dataset.k, v=el.value.trim();
@@ -2005,7 +2005,6 @@ function cardLibs(){
       else if(k.startsWith("card:")){ set.cards[k.slice(5)]=v; coPatch(o.name,{cards:{...(CO()[o.name]||{}).cards,[k.slice(5)]:v}}); }
       miss();
     }));
-    $("cDlJr").addEventListener("click",()=>{ try{ CARD.downloadJr(out,o); }catch(err){ $("cErr").innerHTML=`<div class="cerr">${esc(err.message||err)}</div>`; } });
     dlBind();
   }
   function renderEtc({out}){
