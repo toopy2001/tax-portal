@@ -459,33 +459,56 @@
 
   /* ── 포커스 확대 (누르면 창이 앞으로 다가오고 나머지는 흐려짐, 2026-12-09) ── */
   :root{--ease-out:cubic-bezier(.23,1,.32,1);--ease-drawer:cubic-bezier(.32,.72,0,1)}
-  .zf-back{position:fixed;inset:0;z-index:60;background:rgba(18,24,52,.22);-webkit-backdrop-filter:blur(10px) saturate(1.05);backdrop-filter:blur(10px) saturate(1.05);opacity:0;transition:opacity 300ms var(--ease-out)}
+  .zf-back{position:fixed;inset:0;z-index:60;background:rgba(10,14,34,.76);-webkit-backdrop-filter:blur(18px) saturate(1.15);backdrop-filter:blur(18px) saturate(1.15);opacity:0;transition:opacity 420ms var(--ease-out)}
   .zf-back.on{opacity:1}
-  .zf-panel{position:fixed;z-index:61;background:#fff;border-radius:22px;overflow:auto;transform-origin:0 0;
-    box-shadow:0 40px 100px rgba(20,30,80,.32),0 8px 24px rgba(20,30,80,.12);border:1px solid rgba(255,255,255,.9);overscroll-behavior:contain}
-  .zf-panel>.zf-in{transition:opacity 220ms var(--ease-out) 90ms,filter 220ms var(--ease-out) 90ms}
-  .zf-panel.pre>.zf-in{opacity:0;filter:blur(2px);transition:none}
-  .zf-x{position:sticky;top:12px;float:right;margin:12px 12px 0 0;z-index:2;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.9);color:var(--mute);font-size:16px;cursor:pointer;transition:transform 160ms var(--ease-out)}
-  .zf-x:hover{color:var(--ink)} .zf-x:active{transform:scale(.94)}
-  .zf-panel .panel{margin:0;border:none;box-shadow:none;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
+  .zf-back.off{transition-duration:240ms}
+  .zf-panel{position:fixed;inset:0;z-index:61;overflow-y:auto;overscroll-behavior:contain;display:flex;justify-content:center;align-items:flex-start;padding:7vh 20px 48px;color:#eef2ff}
+  .zf-in{width:min(820px,100%);margin:auto 0;transform-origin:50% 50%;will-change:transform,opacity}
+  .zf-x{position:fixed;top:18px;right:20px;z-index:62;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;font-size:17px;cursor:pointer;transition:transform 160ms var(--ease-out),background 160ms ease}
+  .zf-x:hover{background:rgba(255,255,255,.16)} .zf-x:active{transform:scale(.94)}
+  /* 흰 상자 없이 글자만 떠오르게: 상세 내용 색을 어두운 흐림 배경용으로 */
+  .zf-panel .panel{margin:0;border:none;box-shadow:none;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;overflow:visible}
   .zf-panel .dback{display:none!important}
+  .zf-panel .d-head,.zf-panel .d-sec+.d-sec,.zf-panel .steps li,.zf-panel .srow,.zf-panel .ie li,.zf-panel .iline{border-color:rgba(255,255,255,.12)}
+  .zf-panel .d-head{padding-left:0;padding-right:0}.zf-panel .d-sec{padding-left:0;padding-right:0}
+  .zf-panel h2,.zf-panel h3{color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.35)}
+  .zf-panel .d-head h2{font-size:30px;letter-spacing:-.03em}
+  .zf-panel b,.zf-panel .stodo,.zf-panel .sl b,.zf-panel .notes b,.zf-panel .dname{color:#fff}
+  .zf-panel p,.zf-panel .snote,.zf-panel .sn,.zf-panel .notes,.zf-panel .ie li span,.zf-panel .dlaw,.zf-panel small,.zf-panel .tdate{color:#bcc6e4}
+  .zf-panel .sl,.zf-panel .notes li{font-size:15px}
+  .zf-panel .stag,.zf-panel .site-chip{background:rgba(122,162,255,.20);color:#c3d5ff}
+  .zf-panel .stag.plain,.zf-panel .site-chip.plain{background:rgba(255,255,255,.10);color:#e2e8fb}
+  .zf-panel .ch-원칙,.zf-panel .ch-포함{background:rgba(52,211,153,.18);color:#7ff0c3}
+  .zf-panel .ch-예외{background:rgba(255,179,92,.18);color:#ffcf8f}
+  .zf-panel .ch-주의,.zf-panel .ch-제외{background:rgba(255,107,107,.18);color:#ffa3a3}
+  .zf-panel .ch-회사{background:rgba(122,162,255,.2);color:#c3d5ff}.zf-panel .ch-참고{background:rgba(255,255,255,.1);color:#d9dff0}
+  .zf-panel .steps li::before,.zf-panel .num{box-shadow:0 0 0 4px rgba(91,140,255,.18),0 4px 14px rgba(75,47,214,.45)}
+  .zf-panel .dcopy{top:22px;right:0;background:rgba(255,255,255,.08);color:#e2e8fb;border-color:rgba(255,255,255,.22)}
+  .zf-panel .drel button{background:rgba(122,162,255,.16);border-color:rgba(122,162,255,.35);color:#c3d5ff}
+  .zf-panel .ie{border-color:rgba(255,255,255,.14)} .zf-panel .ie.in h4{background:rgba(52,211,153,.14);color:#7ff0c3}.zf-panel .ie.ex h4{background:rgba(255,107,107,.14);color:#ffa3a3}
+  .zf-panel .dday{background:rgba(255,255,255,.12);color:#fff}.zf-panel .dday.urgent{background:rgba(255,107,107,.22);color:#ffb0b0}.zf-panel .dday.soon{background:rgba(255,179,92,.22);color:#ffd59e}
+  /* 글자가 차례로 떠오름 (간격은 점점 짧게) */
+  .zf-pop>*{animation:zfpop 460ms var(--ease-out) both}
+  .zf-pop>*:nth-child(1){animation-delay:60ms}.zf-pop>*:nth-child(2){animation-delay:120ms}.zf-pop>*:nth-child(3){animation-delay:165ms}.zf-pop>*:nth-child(4){animation-delay:200ms}.zf-pop>*:nth-child(n+5){animation-delay:225ms}
+  @keyframes zfpop{from{opacity:0;transform:translateY(14px);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+  @media (prefers-reduced-motion:reduce){.zf-pop>*{animation:zffade 200ms ease both}@keyframes zffade{from{opacity:0}}}
   body.zf-open{overflow:hidden}
   .mitem,.todo li .ttxt,.hc{cursor:pointer}
   .mitem{transition:transform 160ms var(--ease-out)} .mitem:active{transform:scale(.985)}
   .runbtn,.btn-open,.hcta button,.hcta a,.ebtn,.dlbtn,.subtab,.nav-i{transition:transform 160ms var(--ease-out)}
   .runbtn:active,.btn-open:active,.hcta button:active,.hcta a:active,.ebtn:active,.dlbtn:active,.subtab:active,.nav-i:active{transform:scale(.97)}
-  .tz{padding:26px 28px 24px}
+  .tz{padding:0}
   .tz small{display:block;color:var(--mute);font-size:12.5px}
-  .tz h3{margin:6px 0 4px;font-size:22px;letter-spacing:-.02em}
+  .tz h3{margin:6px 0 4px;font-size:34px;letter-spacing:-.03em;line-height:1.25}
   .tz .big{display:flex;align-items:center;justify-content:flex-start;gap:10px;border:none;padding:0;margin:10px 0 16px}
   .tz .big .dday{font-size:15px;padding:5px 12px}
-  .tz .memo{background:var(--head);border-radius:12px;padding:12px 14px;font-size:14px;color:#3b4559;margin-bottom:16px}
+  .tz .memo{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:13px 16px;font-size:15px;color:#e2e8fb;margin-bottom:12px}
   .tz .acts{display:flex;flex-wrap:wrap;gap:8px}
-  .tz .acts button{font:600 13.5px inherit;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;transition:transform 160ms var(--ease-out)}
+  .tz .acts{margin-top:18px}
+  .tz .acts button{font:600 14px inherit;padding:12px 18px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;transition:transform 160ms var(--ease-out)}
   .tz .acts button:active{transform:scale(.97)}
   .tz .acts .pri{background:linear-gradient(90deg,#2b4cff,#5b3df5);color:#fff;border-color:transparent}
-  .tz .acts .del{color:var(--red)}
-  @media (prefers-reduced-motion:reduce){.zf-panel>.zf-in{transition:opacity 150ms ease}}
+  .tz .acts .del{color:#ffa3a3}
   @media (hover:none){.ft:hover{transform:none}}
 </style>
 </head>
@@ -2332,33 +2355,37 @@ function zfClear(){ if(ZF){ ZF.back.remove(); ZF.panel.remove(); document.remove
 function zfOpen(host, html, from){
   zfClear();
   const back=document.createElement("div"); back.className="zf-back";
-  const panel=document.createElement("div"); panel.className="zf-panel pre"; panel.setAttribute("role","dialog"); panel.setAttribute("aria-modal","true");
+  const panel=document.createElement("div"); panel.className="zf-panel"; panel.setAttribute("role","dialog"); panel.setAttribute("aria-modal","true");
   panel.innerHTML=`<button type="button" class="zf-x" aria-label="닫기">✕</button><div class="zf-in">${html}</div>`;
-  const W=Math.min(860, innerWidth-32), H=Math.min(innerHeight-48, 9999);
-  panel.style.width=W+"px"; panel.style.maxHeight=H+"px";
+  const inner=panel.querySelector(".zf-in");
+  const pop=inner.querySelector(".panel, .tz"); if(pop) pop.classList.add("zf-pop");
   host.appendChild(back); host.appendChild(panel);
-  const ph=Math.min(panel.scrollHeight, H);
-  const L=Math.round((innerWidth-W)/2), T=Math.round((innerHeight-ph)/2);
-  panel.style.left=L+"px"; panel.style.top=T+"px";
   document.body.classList.add("zf-open");
   const prevFocus=document.activeElement;
-  const r = from && from.getBoundingClientRect ? from.getBoundingClientRect() : from;
-  const fromT = r ? `translate(${r.left-L}px,${r.top-T}px) scale(${Math.max(.05,r.width/W)},${Math.max(.05,r.height/ph)})` : "translateY(12px) scale(.96)";
-  requestAnimationFrame(()=>{ back.classList.add("on"); panel.classList.remove("pre"); });
-  if(RM()) panel.animate([{opacity:0},{opacity:1}],{duration:150,easing:"ease"});
-  else panel.animate([{transform:fromT,borderRadius:"14px",opacity:.6},{transform:"none",borderRadius:"22px",opacity:1}],{duration:420,easing:"cubic-bezier(.32,.72,0,1)"});
+  // 누른 칸의 가운데 → 화면 가운데로, 같은 비율로 커지며 다가옴 (찌그러짐 없음)
+  const fromT=()=>{
+    const r = from && from.getBoundingClientRect ? (from.isConnected===false?null:from.getBoundingClientRect()) : from;
+    const f = inner.getBoundingClientRect();
+    if(!r) return "translateY(16px) scale(.94)";
+    const dx=(r.left+r.width/2)-(f.left+f.width/2), dy=(r.top+r.height/2)-(f.top+Math.min(f.height,innerHeight)/2);
+    const sc=Math.min(.9,Math.max(.55,r.width/f.width));
+    return `translate(${dx}px,${dy}px) scale(${sc})`;
+  };
+  requestAnimationFrame(()=>back.classList.add("on"));
+  if(RM()) inner.animate([{opacity:0},{opacity:1}],{duration:200,easing:"ease"});
+  else inner.animate([{transform:fromT(),opacity:0},{opacity:1,offset:.35},{transform:"none",opacity:1}],{duration:560,easing:"cubic-bezier(.22,1,.36,1)"});
   const close=()=>{
     if(!ZF) return; const z=ZF; ZF=null; document.removeEventListener("keydown",z.key);
-    back.classList.remove("on");
-    const r2 = from && from.isConnected && from.getBoundingClientRect ? from.getBoundingClientRect() : null;
-    const toT = r2 ? `translate(${r2.left-L}px,${r2.top-T}px) scale(${Math.max(.05,r2.width/W)},${Math.max(.05,r2.height/ph)})` : "translateY(8px) scale(.97)";
-    const a = RM() ? panel.animate([{opacity:1},{opacity:0}],{duration:120,fill:"forwards"})
-                   : panel.animate([{transform:"none",opacity:1},{transform:toT,opacity:0}],{duration:260,easing:"cubic-bezier(.23,1,.32,1)",fill:"forwards"});
+    back.classList.add("off"); back.classList.remove("on");
+    inner.getAnimations().forEach(x=>x.cancel());
+    const a = RM() ? inner.animate([{opacity:1},{opacity:0}],{duration:140,fill:"forwards"})
+                   : inner.animate([{transform:"none",opacity:1},{transform:fromT(),opacity:0}],{duration:280,easing:"cubic-bezier(.4,0,.2,1)",fill:"forwards"});
     a.onfinish=()=>{ back.remove(); panel.remove(); document.body.classList.remove("zf-open"); if(prevFocus&&prevFocus.focus) prevFocus.focus({preventScroll:true}); };
   };
   const key=e=>{ if(e.key==="Escape") close(); };
   document.addEventListener("keydown",key);
   back.onclick=close; panel.querySelector(".zf-x").onclick=close;
+  panel.addEventListener("click",e=>{ if(e.target===panel) close(); });
   panel.querySelector(".zf-x").focus({preventScroll:true});
   ZF={back,panel,key,close};
   return panel;
