@@ -431,7 +431,7 @@
   .hcta .pri{background:#fff;color:#3b2cd0;border-color:#fff;box-shadow:0 8px 18px rgba(26,16,96,.25)}
   .hcta button:hover,.hcta a:hover{transform:translateY(-1px)}
   .hstack{position:absolute;right:40px;top:0;bottom:0;width:340px;perspective:1000px;z-index:1}
-  .hwrap{position:absolute;inset:26px 20px;transform-style:preserve-3d;transform:rotateX(14deg) rotateY(-24deg) rotateZ(4deg);animation:hfloat 6s ease-in-out infinite}
+  .hwrap{position:absolute;inset:26px 20px;transform-style:preserve-3d;transform:rotateX(14deg) rotateY(-24deg) rotateZ(4deg)}
   @keyframes hfloat{50%{transform:rotateX(10deg) rotateY(-18deg) rotateZ(3deg) translateY(-4px)}}
   @media (prefers-reduced-motion:reduce){.hwrap{animation:none}}
   .hc{position:absolute;width:262px;padding:13px 16px;border-radius:16px;background:rgba(255,255,255,.93);color:var(--ink);box-shadow:0 12px 28px rgba(26,16,96,.28)}
@@ -456,6 +456,37 @@
     .hstack{display:none}
     .ftiles{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px}
   }
+
+  /* ── 포커스 확대 (누르면 창이 앞으로 다가오고 나머지는 흐려짐, 2026-12-09) ── */
+  :root{--ease-out:cubic-bezier(.23,1,.32,1);--ease-drawer:cubic-bezier(.32,.72,0,1)}
+  .zf-back{position:fixed;inset:0;z-index:60;background:rgba(18,24,52,.22);-webkit-backdrop-filter:blur(10px) saturate(1.05);backdrop-filter:blur(10px) saturate(1.05);opacity:0;transition:opacity 300ms var(--ease-out)}
+  .zf-back.on{opacity:1}
+  .zf-panel{position:fixed;z-index:61;background:#fff;border-radius:22px;overflow:auto;transform-origin:0 0;
+    box-shadow:0 40px 100px rgba(20,30,80,.32),0 8px 24px rgba(20,30,80,.12);border:1px solid rgba(255,255,255,.9);overscroll-behavior:contain}
+  .zf-panel>.zf-in{transition:opacity 220ms var(--ease-out) 90ms,filter 220ms var(--ease-out) 90ms}
+  .zf-panel.pre>.zf-in{opacity:0;filter:blur(2px);transition:none}
+  .zf-x{position:sticky;top:12px;float:right;margin:12px 12px 0 0;z-index:2;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.9);color:var(--mute);font-size:16px;cursor:pointer;transition:transform 160ms var(--ease-out)}
+  .zf-x:hover{color:var(--ink)} .zf-x:active{transform:scale(.94)}
+  .zf-panel .panel{margin:0;border:none;box-shadow:none;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
+  .zf-panel .dback{display:none!important}
+  body.zf-open{overflow:hidden}
+  .mitem,.todo li .ttxt,.hc{cursor:pointer}
+  .mitem{transition:transform 160ms var(--ease-out)} .mitem:active{transform:scale(.985)}
+  .runbtn,.btn-open,.hcta button,.hcta a,.ebtn,.dlbtn,.subtab,.nav-i{transition:transform 160ms var(--ease-out)}
+  .runbtn:active,.btn-open:active,.hcta button:active,.hcta a:active,.ebtn:active,.dlbtn:active,.subtab:active,.nav-i:active{transform:scale(.97)}
+  .tz{padding:26px 28px 24px}
+  .tz small{display:block;color:var(--mute);font-size:12.5px}
+  .tz h3{margin:6px 0 4px;font-size:22px;letter-spacing:-.02em}
+  .tz .big{display:flex;align-items:center;justify-content:flex-start;gap:10px;border:none;padding:0;margin:10px 0 16px}
+  .tz .big .dday{font-size:15px;padding:5px 12px}
+  .tz .memo{background:var(--head);border-radius:12px;padding:12px 14px;font-size:14px;color:#3b4559;margin-bottom:16px}
+  .tz .acts{display:flex;flex-wrap:wrap;gap:8px}
+  .tz .acts button{font:600 13.5px inherit;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;transition:transform 160ms var(--ease-out)}
+  .tz .acts button:active{transform:scale(.97)}
+  .tz .acts .pri{background:linear-gradient(90deg,#2b4cff,#5b3df5);color:#fff;border-color:transparent}
+  .tz .acts .del{color:var(--red)}
+  @media (prefers-reduced-motion:reduce){.zf-panel>.zf-in{transition:opacity 150ms ease}}
+  @media (hover:none){.ft:hover{transform:none}}
 </style>
 </head>
 <body>
@@ -991,6 +1022,7 @@ function otherHits(q){
   return hits.length ? `<div class="xhit">다른 메뉴에도 있음 ${hits.map(([m,n])=>`<button type="button" data-go="${esc(m.id)}">${esc(m.label)}<b>${n}</b></button>`).join("")}</div>` : "";
 }
 function render(){
+  zfClear();
   const q=document.getElementById("q").value.trim().toLowerCase();
   const m=cur();
   const html = m.type==="sites" ? renderSites(q) : m.type==="procs" ? renderProcs(q, DATA[m.id]) : m.type==="docs" ? renderDocs(q, DATA[m.id]) : "";
@@ -1035,8 +1067,11 @@ document.getElementById("list").addEventListener("click",e=>{
   }
   const it=e.target.closest(".mitem");
   if(it){
-    sel[mode]=it.dataset.p; store.set("taxSel",sel); render();
-    if(window.innerWidth<=900){ const d=document.getElementById("detail"); if(d) d.scrollIntoView({behavior:"smooth",block:"start"}); }
+    const r0=it.getBoundingClientRect(), key=it.dataset.p;
+    sel[mode]=key; store.set("taxSel",sel); render();
+    const d=document.getElementById("detail");
+    const src=[...document.querySelectorAll(".mitem")].find(x=>x.dataset.p===key);
+    if(d) zfOpen(document.getElementById("list"), d.outerHTML.replace(' id="detail"',''), src||r0);
   }
 });
 document.getElementById("q").addEventListener("input",render);
@@ -2255,9 +2290,11 @@ function renderTodo(){
     const ck = x.k ? `<button class="tck" data-k="${esc(x.k)}" title="${x.at?"완료 취소":"완료 표시"}" aria-label="완료">${x.at?"✓":""}</button>` : "";
     return `<li class="${x.at?"tdone":""}">${ck}<span class="dday ${cls}">${lab}</span><span class="tdate">${x.d.getMonth()+1}.${x.d.getDate()} (${W[x.d.getDay()]})</span><span class="ttxt">${esc(x.t)}${x.m?`<span>${esc(x.m)}</span>`:""}${x.law&&procForDeadline(x.t)?`<button type="button" class="tproc" data-proc="${esc(procForDeadline(x.t))}" title="업무 절차 「${esc(procForDeadline(x.t))}」 보기">절차 ›</button>`:""}</span>${x.k?`<button class="tdel" data-k="${esc(x.k)}" title="목록에서 삭제" aria-label="삭제">✕</button>`:""}</li>`;
   };
+  const listAll=[...(solo?[]:(mine.length?mine:[null])),...(law.length?law:[null])];
   const col=(title,cls,list,hint,empty)=>`<div class="tcol ${cls}"><div class="todo-h">${title} <span class="n">${list.filter(x=>!x.at).length}</span><small>${hint}</small></div><ul>${list.length?list.map(li).join(""):`<li class="tempty">${empty}</li>`}</ul></div>`;
   box.innerHTML=hero+`<div class="todo two${solo?" solo":""}">${solo?"":col("📌 내 할 일","mine",mine,"□ 완료 표시 · ✕ 삭제","등록된 할 일이 없어요")}${col("🗓 다가오는 신고기한","law",law,"2주 안 · 주말·공휴일이면 다음 날","2주 안에 신고기한이 없어요")}</div>`;
   box.querySelectorAll(".tck").forEach(b=>b.onclick=()=>toggleTodo(b.dataset.k));
+  box.querySelectorAll(".todo li").forEach((liEl,i)=>{ const t=liEl.querySelector(".ttxt"); if(!t) return; t.onclick=e=>{ if(e.target.closest("button")) return; const all=[...box.querySelectorAll(".todo li")]; const idx=all.indexOf(liEl); const x=listAll[idx]; if(x) todoZoom(box,x,liEl); }; });
   box.querySelectorAll(".tdel").forEach(b=>b.onclick=()=>deleteTodo(b.dataset.k));
   box.querySelectorAll(".tproc").forEach(b=>b.onclick=()=>{ sel.procs=b.dataset.proc; store.set("taxSel",sel); document.getElementById("q").value=""; go("procs"); });
   heroBind(box);
@@ -2273,18 +2310,73 @@ function heroHTML(mine,law,today){
   const proc = nx && procForDeadline(nx.t);
   const cta = (proc?`<button type="button" class="pri" data-hproc="${esc(proc)}">${esc(proc)} 절차 보기 →</button>`:`<button type="button" class="pri" data-hgo="todo">할 일 보기 ↓</button>`)
     + `<a href="https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit" target="_blank" rel="noopener">할 일 추가 +</a>`;
-  const top3=all.slice(0,3).reverse();
+  const top3=all.slice(0,3).reverse(); HERO_ITEMS=top3;
   const cards=top3.map((x,i)=>{
     const n=Math.round((x.d-today)/86400000), cls=n<=1?"urgent":n<=7?"soon":"";
     const z=(i+3-top3.length)*40;
-    return `<div class="hc${i===top3.length-1?" front":""}" style="left:${10+i*12}px;top:${10+i*44}px;transform:translateZ(${z}px)"><div class="r"><span class="dday ${cls}" style="padding:2px 8px">${dd(x)}</span>${md(x)}</div><b>${esc(x.t)}</b></div>`;
+    return `<div class="hc${i===top3.length-1?" front":""}" data-i="${i}" style="left:${10+i*12}px;top:${10+i*44}px;transform:translateZ(${z}px)"><div class="r"><span class="dday ${cls}" style="padding:2px 8px">${dd(x)}</span>${md(x)}</div><b>${esc(x.t)}</b></div>`;
   }).join("");
   const now=new Date();
-  return `<section class="hero"><div class="hero-l"><small>${now.getMonth()+1}월 ${now.getDate()}일 ${W[now.getDay()]}요일 · 이번 2주</small><h2>${esc(head)}</h2><p>${esc(sub)}</p><div class="hcta">${cta}</div></div>${cards?`<div class="hstack" aria-hidden="true"><div class="hwrap">${cards}</div></div>`:""}</section>`;
+  return `<section class="hero"><div class="hero-l"><small>${now.getMonth()+1}월 ${now.getDate()}일 ${W[now.getDay()]}요일 · 이번 2주</small><h2>${esc(head)}</h2><p>${esc(sub)}</p><div class="hcta">${cta}</div></div>${cards?`<div class="hstack"><div class="hwrap">${cards}</div></div>`:""}</section>`;
 }
 function heroBind(box){
+  box.querySelectorAll(".hc").forEach(c=>c.onclick=()=>{ const x=HERO_ITEMS[+c.dataset.i]; if(x) todoZoom(box,x,c); });
   box.querySelectorAll("[data-hproc]").forEach(b=>b.onclick=()=>{ sel.procs=b.dataset.hproc; store.set("taxSel",sel); document.getElementById("q").value=""; go("procs"); });
   box.querySelectorAll("[data-hgo]").forEach(b=>b.onclick=()=>{ const t=box.querySelector(".todo"); if(t) t.scrollIntoView({behavior:"smooth",block:"start"}); });
+}
+
+/* ---------- 포커스 확대: 누른 창이 그 자리에서 커지며 앞으로 오고, 뒤는 흐려짐 ---------- */
+let HERO_ITEMS=[], ZF=null;
+const RM = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+function zfClear(){ if(ZF){ ZF.back.remove(); ZF.panel.remove(); document.removeEventListener("keydown",ZF.key); ZF=null; } document.body.classList.remove("zf-open"); }
+function zfOpen(host, html, from){
+  zfClear();
+  const back=document.createElement("div"); back.className="zf-back";
+  const panel=document.createElement("div"); panel.className="zf-panel pre"; panel.setAttribute("role","dialog"); panel.setAttribute("aria-modal","true");
+  panel.innerHTML=`<button type="button" class="zf-x" aria-label="닫기">✕</button><div class="zf-in">${html}</div>`;
+  const W=Math.min(860, innerWidth-32), H=Math.min(innerHeight-48, 9999);
+  panel.style.width=W+"px"; panel.style.maxHeight=H+"px";
+  host.appendChild(back); host.appendChild(panel);
+  const ph=Math.min(panel.scrollHeight, H);
+  const L=Math.round((innerWidth-W)/2), T=Math.round((innerHeight-ph)/2);
+  panel.style.left=L+"px"; panel.style.top=T+"px";
+  document.body.classList.add("zf-open");
+  const prevFocus=document.activeElement;
+  const r = from && from.getBoundingClientRect ? from.getBoundingClientRect() : from;
+  const fromT = r ? `translate(${r.left-L}px,${r.top-T}px) scale(${Math.max(.05,r.width/W)},${Math.max(.05,r.height/ph)})` : "translateY(12px) scale(.96)";
+  requestAnimationFrame(()=>{ back.classList.add("on"); panel.classList.remove("pre"); });
+  if(RM()) panel.animate([{opacity:0},{opacity:1}],{duration:150,easing:"ease"});
+  else panel.animate([{transform:fromT,borderRadius:"14px",opacity:.6},{transform:"none",borderRadius:"22px",opacity:1}],{duration:420,easing:"cubic-bezier(.32,.72,0,1)"});
+  const close=()=>{
+    if(!ZF) return; const z=ZF; ZF=null; document.removeEventListener("keydown",z.key);
+    back.classList.remove("on");
+    const r2 = from && from.isConnected && from.getBoundingClientRect ? from.getBoundingClientRect() : null;
+    const toT = r2 ? `translate(${r2.left-L}px,${r2.top-T}px) scale(${Math.max(.05,r2.width/W)},${Math.max(.05,r2.height/ph)})` : "translateY(8px) scale(.97)";
+    const a = RM() ? panel.animate([{opacity:1},{opacity:0}],{duration:120,fill:"forwards"})
+                   : panel.animate([{transform:"none",opacity:1},{transform:toT,opacity:0}],{duration:260,easing:"cubic-bezier(.23,1,.32,1)",fill:"forwards"});
+    a.onfinish=()=>{ back.remove(); panel.remove(); document.body.classList.remove("zf-open"); if(prevFocus&&prevFocus.focus) prevFocus.focus({preventScroll:true}); };
+  };
+  const key=e=>{ if(e.key==="Escape") close(); };
+  document.addEventListener("keydown",key);
+  back.onclick=close; panel.querySelector(".zf-x").onclick=close;
+  panel.querySelector(".zf-x").focus({preventScroll:true});
+  ZF={back,panel,key,close};
+  return panel;
+}
+function todoZoom(box,x,src){
+  const today=new Date(); today.setHours(0,0,0,0);
+  const W="일월화수목금토", n=Math.round((x.d-today)/86400000);
+  const lab=n===0?"오늘":n>0?`D-${n}`:`${-n}일 지남`, cls=n<=1?"urgent":n<=7?"soon":"";
+  const proc=procForDeadline(x.t);
+  const html=`<div class="tz"><small>${x.law?"신고기한":"내 할 일"}</small><h3>${esc(x.t)}</h3>
+    <div class="big"><span class="dday ${cls}">${lab}</span><span class="tdate" style="font-size:14px">${x.d.getFullYear()}.${x.d.getMonth()+1}.${x.d.getDate()} (${W[x.d.getDay()]})</span></div>
+    ${x.m?`<div class="memo">${esc(x.m)}</div>`:""}
+    ${x.law?`<div class="memo">토·일·공휴일이면 다음 날까지 (국세기본법 제5조)</div>`:""}
+    <div class="acts">${proc?`<button type="button" class="pri" data-zp="${esc(proc)}">${esc(proc)} 절차 보기 →</button>`:""}${x.k?`<button type="button" data-zd>${x.at?"완료 취소":"완료 표시 ✓"}</button><button type="button" class="del" data-zx>목록에서 삭제</button>`:""}</div></div>`;
+  const panel=zfOpen(box,html,src);
+  const pb=panel.querySelector("[data-zp]"); if(pb) pb.onclick=()=>{ sel.procs=pb.dataset.zp; store.set("taxSel",sel); document.getElementById("q").value=""; zfClear(); go("procs"); };
+  const db=panel.querySelector("[data-zd]"); if(db) db.onclick=()=>{ zfClear(); toggleTodo(x.k); };
+  const xb=panel.querySelector("[data-zx]"); if(xb) xb.onclick=()=>{ zfClear(); deleteTodo(x.k); };
 }
 
 async function loadSheets(){
