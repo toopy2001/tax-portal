@@ -510,6 +510,26 @@
   .tz .acts .pri{background:linear-gradient(90deg,#2b4cff,#5b3df5);color:#fff;border-color:transparent}
   .tz .acts .del{color:#ffa3a3}
   @media (hover:none){.ft:hover{transform:none}}
+
+  .dg{cursor:pointer}
+  .tbl tbody tr{cursor:pointer}
+  .dzl{display:flex;flex-direction:column;gap:2px;margin-top:14px}
+  .dzr{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid rgba(255,255,255,.12)}
+  .dzr:first-child{border-top:none}
+  .dzr .dchip{text-align:center;margin:0}
+  .dzr b{display:block;font-size:15.5px}
+  .dzr span:not(.dchip){display:block;font-size:13px;color:#bcc6e4;margin-top:2px}
+  .dzb,.tz .acts a{display:inline-block;font:600 13.5px inherit;padding:9px 14px;border-radius:11px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;text-decoration:none;white-space:nowrap;transition:transform 160ms var(--ease-out)}
+  .dzb:active,.tz .acts a:active{transform:scale(.97)}
+  .tz .acts a.pri{background:linear-gradient(90deg,#2b4cff,#5b3df5);border-color:transparent;padding:12px 18px;font-size:14px}
+  .dzh{margin:22px 0 4px;font-size:13px;color:#ffcf8f;letter-spacing:.02em}
+  .dzu{margin:0 0 14px;font-size:13px}
+  .dzt{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
+  .zf-panel .tag{background:rgba(255,255,255,.10);color:#e2e8fb;font-size:12.5px;padding:3px 9px}
+  .dzp{font:600 13px inherit;padding:7px 12px;border-radius:999px;border:1px solid rgba(122,162,255,.35);background:rgba(122,162,255,.16);color:#c3d5ff;cursor:pointer}
+  .zf-panel .dchip.k-서식{background:rgba(122,162,255,.2);color:#c3d5ff}.zf-panel .dchip.k-첨부{background:rgba(255,179,92,.2);color:#ffcf8f}
+  .zf-panel .dchip.k-발급{background:rgba(52,211,153,.18);color:#7ff0c3}.zf-panel .dchip.k-안내{background:rgba(255,255,255,.1);color:#d9dff0}
+  @media (max-width:900px){.dzr{grid-template-columns:48px minmax(0,1fr)}.dzr .dzb{grid-column:2;justify-self:start}}
 </style>
 </head>
 <body>
@@ -1004,13 +1024,13 @@ function renderDocs(q, SRC){
     return link ? `<a class="dchip k-${esc(d[2]||"안내")}" href="${esc(link)}" title="${esc(tip)}" ${local?`download="${esc(d[1].replace(/[\\/:*?"<>|\[\]]/g,"").trim())}.docx"`:ext}>${name}${local?" ⬇":""}</a>`
                 : `<span class="dchip k-${esc(d[2]||"안내")}" title="${esc(tip)}">${name}</span>`;
   };
-  let html='<div class="panel"><div class="dlegend"><span class="dchip k-서식">서식</span><span class="dchip k-첨부">첨부</span><span class="dchip k-발급">발급</span><span class="dchip k-안내">안내</span><span class="hint">눌러서 열기 · 「설명」을 누르면 서류별 비고</span></div>';
+  let html='<div class="panel"><div class="dlegend"><span class="dchip k-서식">서식</span><span class="dchip k-첨부">첨부</span><span class="dchip k-발급">발급</span><span class="dchip k-안내">안내</span><span class="hint">눌러서 열기 · 업무 이름이나 「설명」을 누르면 크게 보기</span></div>';
   for(const [g,list] of groups){
     const isEx=d=>/^예외/.test(d[6]||"");
     const base=list.filter(d=>!isEx(d)), ex=list.filter(isEx);
     const open = DOCS_OPEN.has(g);
-    const more = open ? `<ul class="dmore">${[...base,...ex].map(d=>{ const nt=[d[6], d[3], d[4]].filter(Boolean).join(" · "); return `<li><b>${esc(d[1])}</b><span class="k">${esc(d[2]||"")}</span>${nt?` <span class="nt">— ${esc(nt)}</span>`:""}</li>`; }).join("")}</ul>` : "";
-    html+=`<div class="drow" data-g="${esc(g)}"><div class="dg">${esc(g)}<button type="button" class="dmb ${open?"on":""}" data-dmore="${esc(g)}" title="서류별 비고·서식 근거·받는 곳 펼치기 (휴대폰에서 설명 보기)">설명 ${open?"▴":"▾"}</button></div><div class="dl">${base.map(chip).join("")}${ex.length?`<span class="dsep">경우에 따라</span>${ex.map(chip).join("")}`:""}</div>${more}</div>`;
+    const more = "";
+    html+=`<div class="drow" data-g="${esc(g)}"><div class="dg">${esc(g)}<button type="button" class="dmb" data-dmore="${esc(g)}" title="서류별 비고·서식 근거·받는 곳 크게 보기">설명 ⤢</button></div><div class="dl">${base.map(chip).join("")}${ex.length?`<span class="dsep">경우에 따라</span>${ex.map(chip).join("")}`:""}</div>${more}</div>`;
   }
   return html+"</div>";
 }
@@ -1019,10 +1039,9 @@ document.addEventListener("toggle", e=>{
   if(document.getElementById("q").value.trim()) return;
   el.open ? DOCS_OPEN.add(el.dataset.g) : DOCS_OPEN.delete(el.dataset.g); saveDocsOpen();
 }, true);
-document.addEventListener("click", e=>{   // 서식·서류 업무별 「설명」 펼치기·접기 (펼친 업무는 이 브라우저에 기억)
-  const b=e.target.closest && e.target.closest("[data-dmore]"); if(!b) return;
-  const g=b.dataset.dmore; DOCS_OPEN.has(g)?DOCS_OPEN.delete(g):DOCS_OPEN.add(g); saveDocsOpen();
-  render();
+document.addEventListener("click", e=>{   // 서식·서류: 업무 이름이나 「설명」을 누르면 그 업무 서류가 확대돼 앞으로 (2026-12-09)
+  const b=e.target.closest && (e.target.closest("[data-dmore]") || e.target.closest(".drow .dg")); if(!b) return;
+  const row=b.closest(".drow"); const g=b.dataset.dmore || (row&&row.dataset.g); if(g) docZoom(g,row);
 });
 document.addEventListener("click", e=>{
   const b=e.target.closest && e.target.closest("[data-docs]"); if(!b) return;
@@ -1085,9 +1104,11 @@ document.getElementById("list").addEventListener("click",e=>{
     const g=dg.dataset.docg; document.getElementById("q").value=""; DOCS_OPEN.add(g); saveDocsOpen();
     const dm=MENU.find(m=>m.type==="docs"); if(!dm) return; go(dm.id);
     const row=[...document.querySelectorAll(".drow")].find(r=>r.dataset.g===g);
-    if(row){ row.scrollIntoView({block:"start"}); row.classList.add("flash"); setTimeout(()=>row.classList.remove("flash"),1700); }
+    if(row){ row.scrollIntoView({block:"center"}); docZoom(g,row); }
     return;
   }
+  const tr=e.target.closest(".tbl tbody tr");
+  if(tr && !e.target.closest("a,button")){ const st2=tr.querySelector(".star"); const site=st2&&SITES.find(x=>x.n===st2.dataset.n); if(site){ siteZoom(site,tr); return; } }
   const it=e.target.closest(".mitem");
   if(it){
     const r0=it.getBoundingClientRect(), key=it.dataset.p;
@@ -2390,6 +2411,28 @@ function zfOpen(host, html, from){
   ZF={back,panel,key,close};
   return panel;
 }
+function docZoom(g,src){
+  const m=MENU.find(x=>x.type==="docs"); const list=((m&&DATA[m.id])||[]).filter(d=>d[0]===g); if(!list.length) return;
+  const isEx=d=>/^예외/.test(d[6]||"");
+  const row=d=>{
+    const link=d[5]?d[5]:(findSite(d[4])||{}).u, local=d[5]&&!/^https?:/.test(d[5]);
+    const nt=[d[6],d[3],d[4]].filter(Boolean).join(" · ");
+    const btn=link?`<a class="dzb" href="${esc(link)}" ${local?`download="${esc(d[1].replace(/[\\/:*?"<>|\[\]]/g,"").trim())}.docx"`:ext}>${local?"받기 ⬇":"열기 ↗"}</a>`:"";
+    return `<div class="dzr"><span class="dchip k-${esc(d[2]||"안내")}">${esc(d[2]||"안내")}</span><div><b>${esc(d[1])}</b>${nt?`<span>${esc(nt)}</span>`:""}</div>${btn}</div>`;
+  };
+  const base=list.filter(d=>!isEx(d)), ex=list.filter(isEx);
+  zfOpen(document.getElementById("list"), `<div class="tz"><small>서식·서류 · ${list.length}개</small><h3>${esc(g)}</h3><div class="dzl">${base.map(row).join("")}</div>${ex.length?`<h4 class="dzh">경우에 따라</h4><div class="dzl">${ex.map(row).join("")}</div>`:""}</div>`, src);
+}
+function siteZoom(site,src){
+  const rel=[...(PROCS||[]),...(SAMU||[])].filter(p=>p.steps.some(x=>{ const f=findSite(x[0]); return f&&f.n===site.n; })).map(p=>p.n);
+  const html=`<div class="tz"><small>${esc(site.c)} · 사이트</small><h3>${esc(site.n)}</h3><p class="dzu">${esc(site.u.replace(/^https?:\/\//,"").replace(/\/$/,""))}</p>
+    <div class="memo">${esc(site.d)}</div>${site.t.length?`<div class="dzt">${site.t.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</div>`:""}
+    ${rel.length?`<h4 class="dzh">이 사이트를 쓰는 업무 절차</h4><div class="dzt">${rel.map(n=>`<button type="button" class="dzp" data-zproc="${esc(n)}">${esc(n)} ›</button>`).join("")}</div>`:""}
+    <div class="acts"><a class="pri dzopen" href="${esc(site.u)}" ${ext}>${esc(site.n)} 열기 ↗</a></div></div>`;
+  const panel=zfOpen(document.getElementById("list"), html, src);
+  panel.querySelectorAll("[data-zproc]").forEach(b=>b.onclick=()=>{ const n=b.dataset.zproc; const pm=(PROCS||[]).some(p=>p.n===n)?"procs":"samu"; sel[pm]=n; store.set("taxSel",sel); document.getElementById("q").value=""; zfClear(); go(pm); });
+}
+
 function todoZoom(box,x,src){
   const today=new Date(); today.setHours(0,0,0,0);
   const W="일월화수목금토", n=Math.round((x.d-today)/86400000);
