@@ -1805,8 +1805,9 @@ const CARD = (() => {
     } else {
       const cc = set.cards || out.cards, cash = parseInt(set.cashCode) || out.cashCode;
       const use = out.kind === "card" ? 4 : 5;   // 카드사용여부: 카드 4 · 현금영수증 5 (차변 줄)
-      for (const x of out.res) L.push(line(x.d8, 4, 253, out.kind === "card" ? (parseInt(cc[x.cno]) || null) : cash, x.name, x.amt));
-      for (const x of out.res) L.push(line(x.d8, 3, x.acct, null, x.name, x.amt, use));
+      const its = [...out.res.map(x => ({ x, row: line(x.d8, 4, 253, out.kind === "card" ? (parseInt(cc[x.cno]) || null) : cash, x.name, x.amt) })),
+                   ...out.res.map(x => ({ x, row: line(x.d8, 3, x.acct, null, x.name, x.amt, use) }))];
+      L.push(...sortJr(its).rows);
     }
     return L;
   }
@@ -1829,6 +1830,11 @@ const CARD = (() => {
     XLSX.writeFile(wb, fname, { bookType: "biff8" });
   }
 
+  /* 금액 → 날짜 순 정렬(안정 정렬): 날짜 오름차순, 같은 날이면 금액 오름차순, 같으면 원래 순서(대변 4 → 차변 3) */
+  function sortJr(items) {
+    const k = items.map((it, i) => ({ ...it, i })).sort((a, b) => (s(a.x.d8) < s(b.x.d8) ? -1 : s(a.x.d8) > s(b.x.d8) ? 1 : 0) || (Math.abs(a.x.amt) - Math.abs(b.x.amt)) || (a.i - b.i));
+    return { rows: k.map(it => it.row), fill: (row, i) => k[i] ? (k[i].c || null) : null };
+  }
   /* 검토용 엑셀: 원본 / 출금 / 입금 (각 거래 두 줄 · 대차·계정과목·거래처) / 검토 필요 */
   function jrSheets(out, set) {
     const bc = parseInt(set.bankCode) || out.bankCode, cu = parseInt(set.custCode) || out.cust, cp = parseInt(set.cardPay) || out.cardPay;
@@ -1843,11 +1849,12 @@ const CARD = (() => {
       const H = [...hdr, "대차", "계정과목", "거래처", "비고"];
       const color = x => x.flag ? (x.big ? "F8CBAD" : "FFF2CC") : null;
       const note = x => x.flag ? `${x.flag} (${x.acct} ${x.nm})` : null;   // 확인할 것은 상대 계정 줄 비고에
-      const block = list => ({ rows: [...list.map(x => [...rawRow(x), ...dr(x), null]), ...list.map(x => [...rawRow(x), ...cr(x), note(x)])], fill: (row, i) => color(list[i % list.length]) });
-      const all = out.res.flatMap(x => [[...rawRow(x), ...dr(x), null], [...rawRow(x), ...cr(x), note(x)]]);
+      // 정렬 규칙(2026-12-10): 금액으로 먼저 정렬 → 날짜로 정렬. 같은 날·같은 금액의 대·차 줄이 붙어서 세무사랑에 전표가 짝지어 올라감
+      const block = list => sortJr([...list.map(x => ({ x, row: [...rawRow(x), ...dr(x), null] })), ...list.map(x => ({ x, row: [...rawRow(x), ...cr(x), note(x)], c: color(x) }))]);
+      const all = sortJr(out.res.flatMap(x => [{ x, row: [...rawRow(x), ...dr(x), null], c: color(x) }, { x, row: [...rawRow(x), ...cr(x), note(x)], c: color(x) }]));
       const bO = block(O), bI = block(I);
       return [
-        { title: "통장(대차)", head: H, rows: all, fill: (row, i) => color(out.res[i >> 1]), filter: true },
+        { title: "통장(대차)", head: H, rows: all.rows, fill: all.fill, filter: true },
         { title: "원본", head: hdr, rows: out.res.map(rawRow) },
         { title: "출금", head: H, rows: bO.rows, fill: bO.fill, filter: true },
         { title: "입금", head: H, rows: bI.rows, fill: bI.fill, filter: true },
@@ -1858,11 +1865,10 @@ const CARD = (() => {
     const base = x => out.kind === "card" ? [x.date, x.raw["카드사"] ?? null, x.raw["카드번호"], x.raw["가맹점사업자번호"] ?? null, x.name, x.amt, x.raw["업태"], x.up]
                                           : [x.date, x.name, x.raw["업종코드"] ?? null, x.up, x.raw["업태"], x.amt];
     const code = x => out.kind === "card" ? (parseInt(cc[x.cno]) || null) : cash;
-    const n = out.res.length;
+    const ed = sortJr([...out.res.map(x => ({ x, row: [...base(x), 4, 253, code(x), null, null] })),
+                       ...out.res.map(x => ({ x, row: [...base(x), 3, x.acct, null, use, x.flag ? `${x.flag} (${x.why})` : null], c: x.flag ? (x.big ? "F8CBAD" : "FFF2CC") : null }))]);
     return [
-      { title: "편집본", head: [...head, "대차", "계정과목", "거래처", "카드사용여부", "비고"],
-        rows: [...out.res.map(x => [...base(x), 4, 253, code(x), null, null]), ...out.res.map(x => [...base(x), 3, x.acct, null, use, x.flag ? `${x.flag} (${x.why})` : null])],
-        fill: (row, i) => { const x = out.res[i % n]; return i >= n && x.flag ? (x.big ? "F8CBAD" : "FFF2CC") : null; }, filter: true },
+      { title: "편집본", head: [...head, "대차", "계정과목", "거래처", "카드사용여부", "비고"], ...ed, filter: true },
       { title: "원본", head: out.orig, rows: out.res.map(x => out.orig.map(h => x.raw[h] ?? null)) },
     ];
   }
