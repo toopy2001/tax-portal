@@ -126,7 +126,7 @@
   .dcopy.ok{color:#0a7a45;border-color:#0a7a45}
   .dback{display:none;position:absolute;top:18px;right:76px;padding:5px 10px;border:1px solid var(--line);background:#fff;color:var(--mute);border-radius:7px;font-family:inherit;font-weight:600;font-size:12px;cursor:pointer}
   .dback:hover{color:var(--ink);border-color:var(--ink)}
-  @media (max-width:900px){ #detail,.mlist{scroll-margin-top:124px} .dback{display:inline-block} .d-head h2{padding-right:128px} }
+  @media (max-width:900px){ #detail,.mlist,.todo{scroll-margin-top:124px} .dback{display:inline-block} .d-head h2{padding-right:128px} }
   .drel{margin-top:10px}
   .drel button{padding:4px 10px;border:1px solid #cfe0ff;background:#f3f7ff;color:#1d4ed8;border-radius:999px;font-family:inherit;font-weight:600;font-size:12px;cursor:pointer}
   .drel button:hover{border-color:#1d4ed8}
@@ -715,7 +715,7 @@
       </div>
     </div>
 
-    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-11 (기본 목록 12-11 시트 기준)</footer>
+    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-12 (기본 목록 12-11 시트 기준)</footer>
   </main>
 </div>
 
@@ -801,7 +801,7 @@ const ICONS = {
   folder:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'
 };
 let MENU = [
-  {id:"sites", label:"사이트 바로가기", type:"sites", ic:"sites", desc:"업무에 쓰는 사이트와 각 사이트에서 하는 일", ph:"사이트 이름이나 업무로 검색 (예: 건축물대장, 4대보험)"},
+  {id:"sites", label:"사이트 바로가기", type:"sites", ic:"sites", desc:"업무에 쓰는 사이트와 각 사이트에서 하는 일", ph:"사이트·업무 검색 (예: 건축물대장, 4대보험)"},
   {id:"procs", label:"업무 절차",       type:"procs", ic:"procs", desc:"업무별 순서와 예외·주의 요약", ph:"절차 검색 (예: 기준시가, 양도세, 원천세)"},
   {id:"samu",  label:"세무사랑",         type:"procs", ic:"samu",  desc:"세무사랑 Pro 기장·신고 절차와 메뉴 경로, 계정코드", ph:"세무사랑 검색 (예: 취득신고, 기타소득, 매입, 254)"},
   {id:"docs",  label:"서식·서류",        type:"docs",  ic:"docs",  desc:"업무별 필요 서류와 서식 받는 곳", ph:"서류 검색 (예: 사업자등록, 정정, 상실신고)"},
@@ -2389,7 +2389,7 @@ function heroHTML(mine,law,today){
   const head = nx ? `할 일 ${open.length}건 · 다음 기한 ${dd(nx)}` : `할 일 ${open.length}건 · 2주 안 기한 없음`;
   const sub = nx ? `${md(nx)}까지 ${nx.t}${nx.m?` — ${nx.m}`:""}` : "여유 있는 한 주예요. 자료 정리나 절차 확인해 두세요.";
   const proc = nx && procForDeadline(nx.t);
-  const cta = (proc?`<button type="button" class="pri" data-hproc="${esc(proc)}">${esc(proc)} 절차 보기 →</button>`:`<button type="button" class="pri" data-hgo="todo">할 일 보기 ↓</button>`)
+  const cta = (proc?`<button type="button" class="pri" data-hproc="${esc(proc)}">${esc(proc)} 절차 보기 →</button>`:(open.length||law.length?`<button type="button" class="pri" data-hgo="todo">${open.length?"할 일 보기 ↓":"신고기한 보기 ↓"}</button>`:""))
     + `<a href="https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit" target="_blank" rel="noopener">할 일 추가 +</a>`;
   const top3=all.slice(0,3).reverse(); HERO_ITEMS=top3;
   const cards=top3.map((x,i)=>{
