@@ -715,7 +715,7 @@
       </div>
     </div>
 
-    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-16 (기본 목록 12-16 시트 기준)</footer>
+    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-18 (기본 목록 12-16 시트 기준)</footer>
   </main>
 </div>
 
@@ -793,9 +793,23 @@ function dlDate(g,y){ return g[2]==="말" ? new Date(y,+g[1],0) : new Date(y,+g[
    근로소득(1호) 매월 제출은 2027.1.1 시행분이라 넣지 않음. 날짜 없는 항목(「7월 재산세」 등) 앞에 끼움 (2026-12-13) */
 /* 매월 말일 일용근로소득 지급명세서 — 소득세법 제164조① 단서: 지급일이 속하는 달의 다음 달 말일 (2026-12-14) */
 for(let m=1;m<=12;m++){ const a=DEADLINES[m], i=a.findIndex(x=>!DL_RE.test(x)), t=[`${m}/말 간이지급명세서(사업·인적용역 기타소득)`,`${m}/말 일용근로소득 지급명세서`]; if(i<0) a.push(...t); else a.splice(i,0,...t); }
-/* 날짜가 정해진 공휴일(공휴일에 관한 법률 제2조·국경일에 관한 법률 제2조, 노동절·제헌절 포함). 설·추석·부처님오신날·대체공휴일·선거일은 따로 확인 */
+/* 날짜가 정해진 공휴일(공휴일에 관한 법률 제2조·국경일에 관한 법률 제2조, 노동절·제헌절 포함). 설·추석·부처님오신날(과 그 대체공휴일)·선거일은 따로 확인 */
 const FIXED_HOLI=new Set(["1-1","3-1","5-1","5-5","6-6","7-17","8-15","10-3","10-9","12-25"]);
-function dlOff(d){ return d.getDay()===0||d.getDay()===6||FIXED_HOLI.has((d.getMonth()+1)+"-"+d.getDate()); }
+/* 대체공휴일 — 관공서의 공휴일에 관한 규정 제3조①1호·③: 국경일·노동절·어린이날·기독탄신일이 토·일이면 다음 첫 평일(1/1·현충일은 없음). 국세기본법 제5조①2호로 기한도 연장 (2026-12-18) */
+const SUB_HOLI=["3-1","5-1","5-5","7-17","8-15","10-3","10-9","12-25"], SUB_CACHE={};
+function dlBase(d){ return d.getDay()===0||d.getDay()===6||FIXED_HOLI.has((d.getMonth()+1)+"-"+d.getDate()); }
+function subHoli(y){
+  if(SUB_CACHE[y]) return SUB_CACHE[y];
+  const s=new Set();
+  SUB_HOLI.forEach(k=>{
+    const [a,b]=k.split("-").map(Number), d=new Date(y,a-1,b);
+    if(d.getDay()!==0&&d.getDay()!==6) return;
+    while(dlBase(d)||s.has((d.getMonth()+1)+"-"+d.getDate())) d.setDate(d.getDate()+1);
+    s.add((d.getMonth()+1)+"-"+d.getDate());
+  });
+  return SUB_CACHE[y]=s;
+}
+function dlOff(d){ return dlBase(d)||subHoli(d.getFullYear()).has((d.getMonth()+1)+"-"+d.getDate()); }
 
 /* ---------- 메뉴 ---------- */
 const ICONS = {
@@ -886,7 +900,7 @@ function navFit(){
 function renderToday(){
   const now=new Date(), m=now.getMonth()+1;
   document.getElementById("todayH").innerHTML = `${m}월 신고기한 <span>${now.getMonth()+1}.${now.getDate()}</span>`;
-  /* 기한이 토·일·날짜 고정 공휴일이면 다음 날로 표시 — 국세기본법 제5조①. 설·추석·대체공휴일은 따로 확인 */
+  /* 기한이 토·일·날짜 고정 공휴일·대체공휴일이면 다음 날로 표시 — 국세기본법 제5조①. 설·추석은 따로 확인 */
   const t0=new Date(now.getFullYear(),now.getMonth(),now.getDate()), WD="일월화수목금토";
   const item=(x,y)=>{
     const g=DL_RE.exec(x);
