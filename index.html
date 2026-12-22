@@ -1693,9 +1693,9 @@ const CARD = (() => {
       const iOut = h.findIndex(x => /^(지급|출금|찾으신)/.test(x)), iIn = h.findIndex(x => /^(입금|맡기신)/.test(x));
       const iMemo = h.findIndex(x => /기재내용|^내용/.test(x)), iJ = h.findIndex(x => x === "적요");
       const rows = aoa.slice(h0 + 1).filter(r => r && r[iD] != null && r[iD] !== "");
-      if (iOut >= 0 && iIn >= 0) {   // 통장 처리본
+      if (iOut >= 0 || iIn >= 0) {   // 통장 처리본 (출금·입금 시트는 한쪽 금액 칸만 있음)
         for (const r of rows) {
-          const a = parseInt(num(r[iA])), c = parseInt(num(r[iC])) || null, dir = num(r[iOut]) ? "출금" : "입금";
+          const a = parseInt(num(r[iA])), c = parseInt(num(r[iC])) || null, dir = iOut >= 0 && num(r[iOut]) ? "출금" : "입금";
           const memo = s(r[iMemo >= 0 ? iMemo : iJ]);
           if (a === 103) { if (c) inc(L.bankCode, "x", c); continue; }
           if (a) inc(L.bank, dir + "|" + nk(memo), [a, c]);
@@ -1882,14 +1882,17 @@ const CARD = (() => {
       const color = x => x.flag ? (x.big ? "F8CBAD" : "FFF2CC") : null;
       const note = x => x.flag ? `${x.flag} (${x.acct} ${x.nm})` : null;   // 확인할 것은 상대 계정 줄 비고에
       // 정렬 규칙(2026-12-10): 금액으로 먼저 정렬 → 날짜로 정렬. 같은 날·같은 금액의 대·차 줄이 붙어서 세무사랑에 전표가 짝지어 올라감
-      const block = list => sortJr([...list.map(x => ({ x, row: [...rawRow(x), ...dr(x), null] })), ...list.map(x => ({ x, row: [...rawRow(x), ...cr(x), note(x)], c: color(x) }))]);
+      // 출금 시트는 입금액·잔액 칸, 입금 시트는 출금액·잔액 칸을 뺌 (2026-12-22). 통장(대차)·원본 시트는 모든 칸 그대로
+      const keep = dir => idx.map((_, p) => p).filter(p => !/잔액/.test(clean(hdr[p])) && !(out.t.oi >= 0 && out.t.ii >= 0 && idx[p] === (dir === "출금" ? out.t.ii : out.t.oi)));
+      const block = (list, dir) => { const kp = keep(dir), rr = x => { const v = rawRow(x); return kp.map(p => v[p]); };
+        return { head: [...kp.map(p => hdr[p]), "대차", "계정과목", "거래처", "비고"], nOrig: kp.length, filter: true,
+          ...sortJr([...list.map(x => ({ x, row: [...rr(x), ...dr(x), null] })), ...list.map(x => ({ x, row: [...rr(x), ...cr(x), note(x)], c: color(x) }))]) }; };
       const all = sortJr(out.res.flatMap(x => [{ x, row: [...rawRow(x), ...dr(x), null], c: color(x) }, { x, row: [...rawRow(x), ...cr(x), note(x)], c: color(x) }]));
-      const bO = block(O), bI = block(I);
       return [
-        { title: "통장(대차)", head: H, rows: all.rows, fill: all.fill, filter: true },
+        { title: "통장(대차)", head: H, nOrig: hdr.length, rows: all.rows, fill: all.fill, filter: true },
         { title: "원본", head: hdr, rows: out.res.map(rawRow) },
-        { title: "출금", head: H, rows: bO.rows, fill: bO.fill, filter: true },
-        { title: "입금", head: H, rows: bI.rows, fill: bI.fill, filter: true },
+        { title: "출금", ...block(O, "출금") },
+        { title: "입금", ...block(I, "입금") },
       ];
     }
     const cc = set.cards || out.cards, cash = parseInt(set.cashCode) || out.cashCode, use = out.kind === "card" ? 4 : 5;
@@ -1900,7 +1903,7 @@ const CARD = (() => {
     const ed = sortJr([...out.res.map(x => ({ x, row: [...base(x), 4, 253, code(x), null, null] })),
                        ...out.res.map(x => ({ x, row: [...base(x), 3, x.acct, null, use, x.flag ? `${x.flag} (${x.why})` : null], c: x.flag ? (x.big ? "F8CBAD" : "FFF2CC") : null }))]);
     return [
-      { title: "편집본", head: [...head, "대차", "계정과목", "거래처", "카드사용여부", "비고"], ...ed, filter: true },
+      { title: "편집본", head: [...head, "대차", "계정과목", "거래처", "카드사용여부", "비고"], nOrig: head.length, ...ed, filter: true },
       { title: "원본", head: out.orig, rows: out.res.map(x => out.orig.map(h => x.raw[h] ?? null)) },
     ];
   }
