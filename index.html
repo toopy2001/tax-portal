@@ -2037,8 +2037,9 @@ const CARD = (() => {
         const ws = wb.addWorksheet(sh.title, { views: [{ state: "frozen", ySplit: 1 }] });
         ws.addRow(sh.head); sh.rows.forEach(r => ws.addRow(r));
         const hr = ws.getRow(1); hr.height = 28;
-        hr.eachCell((c, i) => { c.font = { bold: true, color: { argb: "FFFFFFFF" }, name: "Arial", size: 10 }; c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-          c.fill = fill(sh.nOrig && i > sh.nOrig ? "2F5D9F" : "1F2A44"); });
+        hr.eachCell((c, i) => { c.font = { bold: true, color: { argb: "FF1F2A44" }, name: "Arial", size: 10 }; c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+          c.fill = fill(sh.nOrig && i > sh.nOrig ? "D6E4F7" : "EDEFF2");   // 원본 칸 연회색 · 추가한 칸 연하늘색
+          c.border = { bottom: { style: "thin", color: { argb: "FF9AA5B8" } } }; });
         for (let i = 2; i <= ws.rowCount; i++) {
           const row = ws.getRow(i), f = sh.fill ? sh.fill(sh.rows[i - 2], i - 2) : null;
           row.eachCell({ includeEmpty: true }, (c, j) => {
