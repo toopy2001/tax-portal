@@ -1687,6 +1687,9 @@ const CARD = (() => {
   function crossCheck(res, corp, apAcct) {
     const set = (x, cat, acct, flag, why) => { x.cat = cat; x.acct = acct; x.nm = ACCT[acct] || ""; x.flag = flag; x.why = why; x.ap = false; x.ck = null; };
     const free = x => x.free, day = x => x.d8 % 100, mon = x => Math.floor(x.d8 / 100) % 100;
+    // 법인세와 농어촌특별세가 한 줄로 나가는 경우가 있어 나누도록 표시
+    for (const x of res) if (corp && x.dir === "출금" && x.cat === "법인세·부가세" && /법인세/.test(x.memo) && !/중간예납|지방/.test(x.memo) && !x.flag)
+      x.flag = "농어촌특별세가 합쳐진 금액일 수 있음 · 신고서의 농특세만큼 거래처를 나누기";
     for (const x of res) if (x.cat === "농어촌특별세" && !corp)
       set(x, "농어촌특별세", 338, "대표자 종합소득세의 세액공제·감면에 붙은 것으로 봄(비용 아님) · 취득세에 붙은 거면 자산 금액, 종부세에 붙은 거면 확인", "농어촌특별세 → 대표자 세금");
     for (const x of res) {
@@ -1695,7 +1698,7 @@ const CARD = (() => {
       if (x.dir === "입금") { set(x, "세금 환급", 261, "환급 세금을 미수금으로 잡아 뒀으면 미수금", "세금 환급 입금"); continue; }
       if (d >= 5 && d <= 16) set(x, "원천세", 254, "", "10일쯤 낸 국세 → 원천세(예수금)");
       else if ([1, 4, 7, 10].includes(m) && d >= 17) set(x, "법인세·부가세", 261, "부가세 납부로 봄 · 신고서 금액과 맞추기", "25일쯤 낸 국세 → 부가세");
-      else if (corp) set(x, "법인세·부가세", 261, `${[3, 4, 5, 8].includes(m) ? "법인세(확정·분납·중간예납) 또는 같이 낸 농어촌특별세" : "법인세·부가세"}로 봄 · 신고서와 맞추기`, "월말에 낸 국세 → 법인세");
+      else if (corp) set(x, "법인세·부가세", 261, `${[3, 4, 5, 8].includes(m) ? "법인세(확정·분납·중간예납) · 농어촌특별세가 합쳐진 금액일 수 있음" : "법인세·부가세"}로 봄 · 신고서와 맞추기`, "월말에 낸 국세 → 법인세");
       else set(x, "종합소득세", 338, "종합소득세면 인출금, 부가세면 261", "월말에 낸 국세 → 대표자 종합소득세");
       if (x.acct === 261) x.tax = /부가세/.test(x.why) ? "vat" : "cit";
     }
