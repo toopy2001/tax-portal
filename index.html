@@ -1641,6 +1641,9 @@ const CARD = (() => {
     ["급여", K("급여","월급","상여","퇴직금"), 262, null, "", ""],
     ["법인세·부가세", K("부가가치세","부가세","법인세","법인지방소득세"), 261, null, "", ""],
     ["원천세", K("근로소득세","사업소득세","퇴직소득세","기타소득세","원천세","지방소득세","지방소득","지방세"), 254, 254, "", ""],
+    // 산재는 근로자 부담분이 없어 전액 보험료 (고용·산재가 한 줄이면 나눠야 해서 확인 표시) — 2026-12-23
+    ["산재보험", /^(?!.*고용).*산재/, 821, 821, "", ""],
+    ["고용·산재 합산", K("산재"), 254, 254, "", "산재분은 보험료(821)로 나누기"],
     ["4대보험", K("대보험","국민연금","건강보험","고용보험","산재보험","사회보험"), 254, null, "", ""],
     ["세금과공과", K("자동차세","범칙금","주정차","주민세","등록면허","과태료","재산세","면허세","법원행정처"), 817, null, "", ""],
     ["보증금", K("보증금"), 258, 258, "", "보증금 계정 확인"],
@@ -1793,7 +1796,8 @@ const CARD = (() => {
       const desc = t.desc.map(j => s(row[j]).trim()).filter(Boolean).join(" / ");
       let cat = "기타", acct = null, code = null, ck = null, flag = "", why = "";
       const m = L.bank[dir + "|" + nk(memo)];
-      if (m) { [acct, code] = m; cat = "학습"; why = "지난 처리 기준(같은 내용)"; if (code && code === L.bankCode) ck = "bank"; }
+      if (m) { [acct, code] = m; cat = "학습"; why = "지난 처리 기준(같은 내용)"; if (code && code === L.bankCode) ck = "bank";
+        if (acct === 254 && /산재/.test(`${jy} ${memo}`)) flag = "지난 처리는 예수금 · 산재는 전액 회사 부담(보험료 821)인지 확인"; }
       else if (owner && desc.replace(/\s/g, "").includes(owner)) {
         cat = "대표자"; acct = corp ? (dir === "출금" ? 134 : 257) : 338;
         why = corp ? (dir === "출금" ? "대표자에게 이체 → 가지급금" : "대표자가 넣은 돈 → 가수금") : "대표자 자금 → 인출금";
@@ -1812,7 +1816,7 @@ const CARD = (() => {
         if (cat === "수수료" && amt > 50000) flag = "금액이 커서 수수료가 맞는지 확인";
         why = `${cat} → ${ACCT[acct] || acct}`;
       }
-      const routine = ["급여", "원천세", "4대보험", "이자", "수수료", "카드", "법인세·부가세"].includes(cat) || (dir === "입금" && acct === 108 && amt < big * 5);
+      const routine = ["급여", "원천세", "4대보험", "산재보험", "고용·산재 합산", "이자", "수수료", "카드", "법인세·부가세"].includes(cat) || (dir === "입금" && acct === 108 && amt < big * 5);
       const isBig = amt >= big && !routine;
       if (isBig) flag = "고액 검토" + (flag ? " · " + flag : "");
       res.push({ date: s(row[t.di]).slice(0, 19), d8: date8(row[t.di]), dir, amt, memo: memo || jy, desc, acct, code, ck, nm: ACCT[acct] || "", cat, why, flag, big: isBig, raw: row });
