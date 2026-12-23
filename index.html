@@ -713,6 +713,13 @@
               <div class="hint" id="cHistH"></div>
             </div>
             <button class="runbtn" id="cRun" disabled>1차 검토 실행</button>
+            <div class="field hidden" id="cFormF" style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
+              <label>세무사랑에 올릴 양식 만들기</label>
+              <input type="text" id="fBiz" inputmode="numeric" placeholder="이 업체 사업자등록번호 10자리" style="margin-bottom:8px">
+              <input type="file" id="fEdit" accept=".xls,.xlsx" style="font-size:12.5px;width:100%">
+              <div class="hint">받은 1차검토 엑셀을 고친 뒤 여기에 올리면, 고친 값 그대로 「엑셀자료 일반전표전송」 양식에 채워 바로 내려받아요. 양식의 형식은 바꾸지 않아요 (카드사용여부: 통장 1 · 신용카드 4 · 현금영수증 5)</div>
+              <div class="hint" id="fMsg"></div>
+            </div>
             <div class="secure">🔒 파일은 서버로 보내지지 않고 지금 이 브라우저 안에서만 처리돼요.</div>
             <div id="cErr"></div>
           </div>
@@ -2020,37 +2027,113 @@ const CARD = (() => {
     const L = [], line = (d, g, a, c, t, amt, u) => { const r = new Array(28).fill(null); r[0] = d; r[1] = g; r[2] = a; r[4] = +c || null; r[7] = s(t).slice(0, 40) || null; r[8] = amt; if (u) r[24] = u; return r; };
     if (out.kind === "bank") {
       const bc = parseInt(set.bankCode) || out.bankCode, cu = parseInt(set.custCode) || out.cust, cp = parseInt(set.cardPay) || out.cardPay;
-      for (const x of out.res) {
-        const c = codeOf(x, bc, cu, cp, out.unk);
-        if (x.dir === "출금") { L.push(line(x.d8, 4, out.bankAc, bc, x.memo, x.amt)); L.push(line(x.d8, 3, x.acct, c, x.memo, x.amt)); }
-        else { L.push(line(x.d8, 3, out.bankAc, bc, x.memo, x.amt)); L.push(line(x.d8, 4, x.acct, c, x.memo, x.amt)); }
+      const res = out.res.map((x, i) => ({ x, i })).sort((a, b) => a.x.d8 - b.x.d8 || a.x.amt - b.x.amt || a.i - b.i);
+      for (const { x } of res) {   // 카드사용여부: 통장 "1"(해당없음)
+        const c = codeOf(x, bc, cu, cp, out.unk), o = x.dir === "출금" ? [4, 3] : [3, 4];
+        L.push(line(x.d8, o[0], out.bankAc, bc, x.memo, x.amt, "1"), line(x.d8, o[1], x.acct, c, x.memo, x.amt, "1"));
       }
     } else {
       const cc = set.cards || out.cards, cash = parseInt(set.cashCode) || out.cashCode;
-      const use = out.kind === "card" ? 4 : 5;   // 카드사용여부: 카드 4 · 현금영수증 5 (차변 줄)
+      const use = out.kind === "card" ? "4" : "5";   // 카드사용여부: 카드 4 · 현금영수증 5 (차변 줄)
       const its = [...out.res.map(x => ({ x, row: line(x.d8, 4, 253, out.kind === "card" ? (parseInt(cc[x.cno]) || null) : cash, x.name, x.amt) })),
                    ...out.res.map(x => ({ x, row: line(x.d8, 3, x.acct, null, x.name, x.amt, use) }))];
       L.push(...sortJr(its).rows);
     }
     return L;
   }
-  const JR_HEAD = ["년도월일   (숫자8)","구 분  (숫자1)","코드","계정과목","거래처코드","거 래 처 명\n(30자리)","적요코드","적  요  명","금    액","부서명\n(15자리)","사원명\n(15자리)","현장구분","현장\n코드","현 장 명\n(25자리)","거래처구분","등록,계좌,카드번호","업   태\n(20자리)","종   목\n(30자리)","우편번호","주  소\n(80자리)","상  세  주  소\n(80자리)","대표자","매입카드일때카드유형","신용카드사코드","카드사용\n여부","프로젝트\n코드","프로젝트명\n(30자리)","증빙불비 원인\n(30자리)"];
-  function jrAoa(lines, bizno, coName) {
-    const E = () => new Array(28).fill(null), rows = [];
-    let r = E(); r[0] = "엑셀자료 일반전표전송"; rows.push(r);
-    r = E(); r[11] = "회   사   명"; r[14] = "사업자등록번호"; rows.push(r);
-    r = E(); r[14] = bn(bizno) ? +bn(bizno) : null; rows.push(r);
-    r = E(); r[12] = "v1.2"; rows.push(r);
-    r = E(); r[13] = "필수 입력 항목"; rows.push(r);
-    for (let i = 0; i < 4; i++) rows.push(E());
-    rows.push(JR_HEAD.slice());
-    return rows.concat(lines);
+  /* 세무사랑 「엑셀자료 일반전표전송」 양식 원본(.xls)에 값만 끼워 넣기: 서식·메모·열 너비 등 나머지 기록은 손대지 않음 */
+  function fillForm(tpl, lines, first, bizno) {
+    const cfb = XLSX.CFB.read(new Uint8Array(tpl), { type: "array" }), ent = XLSX.CFB.find(cfb, "Workbook"), b = Uint8Array.from(ent.content);
+    const u16 = (a, p) => a[p] | a[p + 1] << 8, recs = [];
+    for (let p = 0; p + 4 <= b.length;) { const t = u16(b, p), l = u16(b, p + 2); recs.push([t, b.slice(p + 4, p + 4 + l)]); p += 4 + l; }
+    const rec = (n, f) => { const d = new Uint8Array(n); f(new DataView(d.buffer)); return d; };
+    const eof = recs.findIndex(r => r[0] === 0x0A), glob = recs.slice(0, eof + 1), sheet = recs.slice(eof + 1);
+    // 글자 목록(SST)에 새 글자 추가
+    const si = glob.findIndex(r => r[0] === 0xFC), sst = new DataView(glob[si][1].buffer), base = sst.getUint32(4, true), ids = new Map(); let uses = 0;
+    const str = t => { uses++; if (!ids.has(t)) ids.set(t, base + ids.size); return ids.get(t); };
+    // 데이터 줄에 원래 있던 칸의 서식 번호 (없으면 열 서식)
+    const col = {}, own = {}, keepRow = {}; let dh = 270;
+    for (const [t, d] of sheet) {
+      if (t === 0x7D) for (let c = u16(d, 0); c <= Math.min(u16(d, 2), 40); c++) col[c] = u16(d, 6);
+      if (t === 0x225) dh = u16(d, 2);
+      if (t === 0x208 && u16(d, 0) >= first) keepRow[u16(d, 0)] = d;
+      if (t === 0x201 && u16(d, 0) >= first) (own[u16(d, 0)] = own[u16(d, 0)] || {})[u16(d, 2)] = u16(d, 4);
+      if (t === 0xBE && u16(d, 0) >= first) { const o = own[u16(d, 0)] = own[u16(d, 0)] || {}, c0 = u16(d, 2); for (let i = 0; 4 + i * 2 < d.length - 2; i++) o[c0 + i] = u16(d, 4 + i * 2); }
+    }
+    if (/^\d{10}$/.test(bizno || "")) {   // O3 사업자등록번호: 원래 있던 칸의 값만 바꿈
+      const at = r => u16(r[1], 0) === 2 && u16(r[1], 2) === 14, k = sheet.findIndex(r => (r[0] === 0x201 || r[0] === 0xFD || r[0] === 0x203) && at(r));
+      if (k >= 0) { const xf = u16(sheet[k][1], 4); sheet[k] = [0x203, rec(14, w => { w.setUint16(0, 2, true); w.setUint16(2, 14, true); w.setUint16(4, xf, true); w.setFloat64(6, +bizno, true); })]; }
+      else { const m = sheet.findIndex(r => r[0] === 0xBE && u16(r[1], 0) === 2 && u16(r[1], 2) <= 14 && u16(r[1], r[1].length - 2) >= 14);
+        if (m >= 0) { const d = sheet[m][1], c0 = u16(d, 2), c1 = u16(d, d.length - 2), xf = c => u16(d, 4 + (c - c0) * 2);
+          const blank = (a, z) => { const o = []; for (let c = a; c <= z; c++) o.push([0x201, rec(6, w => { w.setUint16(0, 2, true); w.setUint16(2, c, true); w.setUint16(4, xf(c), true); })]); return o; };
+          sheet.splice(m, 1, ...blank(c0, 13), [0x203, rec(14, w => { w.setUint16(0, 2, true); w.setUint16(2, 14, true); w.setUint16(4, xf(14), true); w.setFloat64(6, +bizno, true); })], ...blank(15, c1)); } }
+    }
+    const last = Math.max(first + lines.length, ...Object.keys(own).map(r => +r + 1), ...Object.keys(keepRow).map(r => +r + 1)), add = [];
+    for (let r0 = first; r0 < last; r0 += 32) {
+      const r1 = Math.min(r0 + 32, last);
+      for (let r = r0; r < r1; r++) if (keepRow[r] || lines[r - first]) add.push([0x208, keepRow[r] || rec(16, v => { v.setUint16(0, r, true); v.setUint16(4, 28, true); v.setUint16(6, dh, true); v.setUint32(12, 0x000F0100, true); })]);
+      for (let r = r0; r < r1; r++) {
+        const ln = lines[r - first] || [], o = own[r] || {};
+        for (let c = 0; c < 40; c++) {
+          const v = ln[c], xf = o[c] ?? col[c] ?? 15;
+          if (v == null || v === "") { if (o[c] != null) add.push([0x201, rec(6, w => { w.setUint16(0, r, true); w.setUint16(2, c, true); w.setUint16(4, xf, true); })]); continue; }
+          if (typeof v === "number") add.push([0x203, rec(14, w => { w.setUint16(0, r, true); w.setUint16(2, c, true); w.setUint16(4, xf, true); w.setFloat64(6, v, true); })]);
+          else { const id = str(String(v)); add.push([0xFD, rec(10, w => { w.setUint16(0, r, true); w.setUint16(2, c, true); w.setUint16(4, xf, true); w.setUint32(6, id, true); })]); }
+        }
+      }
+    }
+    // 시트: 데이터 줄 기록만 바꿔 끼움 (빠른 찾기용 색인 0x20B·0xD7은 엑셀이 다시 만듦)
+    const isData = ([t, d]) => [0x208, 0x201, 0xBE].includes(t) && u16(d, 0) >= first;
+    const cell = t => [0x208, 0x201, 0xBE, 0xFD, 0x203, 0x204, 0x27E, 0xBD, 0x06].includes(t);
+    let end = 0; sheet.forEach(([t], i) => { if (cell(t)) end = i; });
+    const sh = []; sheet.forEach((r, i) => { if (!isData(r) && r[0] !== 0x20B && r[0] !== 0xD7) sh.push(r); if (i === end) sh.push(...add); });
+    const dim = sh.find(r => r[0] === 0x200)[1], dv = new DataView(dim.buffer); dv.setUint32(4, Math.max(dv.getUint32(4, true), last), true);
+    // 글자 목록 다시 쓰기: 원본 뒤에 이어 붙임
+    sst.setUint32(0, sst.getUint32(0, true) + uses, true); sst.setUint32(4, base + ids.size, true);
+    const more = []; let cur = [];
+    for (const t of ids.keys()) { const e = [t.length & 255, t.length >> 8, 1]; for (let i = 0; i < t.length; i++) { const k = t.charCodeAt(i); e.push(k & 255, k >> 8); } if (cur.length + e.length > 8000) { more.push([0x3C, Uint8Array.from(cur)]); cur = []; } cur.push(...e); }
+    if (cur.length) more.push([0x3C, Uint8Array.from(cur)]);
+    let se = si + 1; while (glob[se][0] === 0x3C) se++;
+    const gl = [...glob.slice(0, se), ...more, ...glob.slice(se)].filter(r => r[0] !== 0xFF);
+    const size = a => a.reduce((n, r) => n + 4 + r[1].length, 0);
+    const bs = gl.filter(r => r[0] === 0x85); if (bs.length !== 1) throw new Error("양식에 시트가 하나여야 해요.");
+    new DataView(bs[0][1].buffer).setUint32(0, size(gl), true);
+    const all = [...gl, ...sh], outb = new Uint8Array(size(all)); let p = 0;
+    for (const [t, d] of all) { outb[p] = t & 255; outb[p + 1] = t >> 8; outb[p + 2] = d.length & 255; outb[p + 3] = d.length >> 8; outb.set(d, p + 4); p += 4 + d.length; }
+    ent.content = outb; ent.size = outb.length;
+    return XLSX.CFB.write(cfb, { type: "array", fileType: "cfb" });
   }
-  function jrDownload(out, set, fname) {
-    const aoa = jrAoa(jrLines(out, set), set.bizno, set.coName);
-    const ws = XLSX.utils.aoa_to_sheet(aoa), wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
-    XLSX.writeFile(wb, fname, { bookType: "biff8" });
+  const FORM_URL = "forms/ilban_junpyo.xls";   // 세무사랑 양식 원본 (2026-12-23 사용자 제공)
+  async function formDownload(lines, bizno, fname) {
+    let res; try { res = await fetch(FORM_URL); } catch (e) {}
+    if (!res || !res.ok) throw new Error("세무사랑 양식을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.");
+    const u = fillForm(await res.arrayBuffer(), lines, 10, bn(bizno));
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([Uint8Array.from(u)], { type: "application/vnd.ms-excel" })); a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  /* 고친 1차검토 엑셀(대차·계정과목·거래처 칸) → 전송 양식 줄. 값은 그대로 옮기고 계정·거래처를 바꾸지 않음 */
+  function editedLines(books) {
+    let T = [];
+    for (const aoa of books) {
+      const h0 = aoa.findIndex(r => (r || []).some(x => clean(x) === "대차") && (r || []).some(x => clean(x) === "계정과목")); if (h0 < 0) continue;
+      const h = aoa[h0].map(x => clean(x)), f = re => h.findIndex(x => re.test(x));
+      const c = { g: f(/^대차$/), a: f(/^계정과목$/), v: f(/^거래처$|^거래처코드$/), d: f(/^거래일|^승인일자|^매입일시|^일자|^날짜/), out: f(/^(지급|출금|찾으신)/), in: f(/^(입금|맡기신)/), amt: f(/^합계|^매입금액|^거래금액/), m: f(/^기재내용|^내용|^가맹점명|^상호/), j: f(/^적요/), no: f(/^No/i), u: f(/^카드사용여부/) };
+      if (c.d < 0 || (c.out < 0 && c.in < 0 && c.amt < 0)) continue;
+      const bank = c.out >= 0 || c.in >= 0;
+      const kind = bank ? "1" : h.some(x => /^매입일시/.test(x)) ? "5" : "4";
+      const rows = aoa.slice(h0 + 1).filter(r => r && /^[34]$/.test(s(r[c.g]).trim())).map((r, i) => {
+        const o = c.out >= 0 ? num(r[c.out]) : 0, n = c.in >= 0 ? num(r[c.in]) : 0;
+        return { d: date8(r[c.d]), amt: bank ? o || n : num(r[c.amt]), g: +s(r[c.g]).trim(), a: s(r[c.a]).trim(), v: s(r[c.v]).trim(), t: s(r[c.m]).trim() || s(c.j >= 0 ? r[c.j] : "").trim(), u: bank ? "1" : s(c.u >= 0 ? r[c.u] : "").trim() || (+s(r[c.g]).trim() === 3 ? kind : ""), key: [o ? "o" : "i", c.no >= 0 ? s(r[c.no]).trim() : "", s(r[c.d]), s(r[c.m])].join("|"), i };
+      });
+      T.push({ both: c.out >= 0 && c.in >= 0, rows });
+    }
+    if (T.some(t => !t.both) && T.some(t => t.both)) T = T.filter(t => !t.both);   // 출금·입금 시트가 따로 있으면 그 시트를 씀(합친 시트와 겹침)
+    const all = T.flatMap((t, k) => t.rows.map(x => ({ ...x, i: k * 1e6 + x.i })));
+    if (!all.length) throw new Error("대차·계정과목·거래처 칸이 있는 시트를 찾지 못했어요. 홈페이지에서 받은 1차검토 엑셀을 고친 파일을 올려 주세요.");
+    const first = {}; all.forEach(x => { const k = [x.d, x.amt, x.key].join("|"); x.k = k; if (!(k in first) || x.i < first[k]) first[k] = x.i; });
+    all.sort((a, b) => a.d - b.d || a.amt - b.amt || first[a.k] - first[b.k] || (a.k < b.k ? -1 : a.k > b.k ? 1 : 0) || a.i - b.i);
+    const code = t => { t = t.replace(/,/g, ""); return /^\d+$/.test(t) ? +t : null; }, day = {};   // 98,000처럼 쉼표 서식이 있어도 읽음
+    const lines = all.map(x => { const r = new Array(28).fill(null); r[0] = x.d; r[1] = x.g; r[2] = code(x.a); r[4] = code(x.v); r[7] = x.t.slice(0, 40) || null; r[8] = x.amt; r[24] = x.u || null; day[x.d] = (day[x.d] || 0) + (x.g === 3 ? x.amt : -x.amt); return r; });
+    return { lines, noAcct: lines.filter(r => !r[2]).length, noVend: lines.filter(r => !r[4]).length, badDate: lines.filter(r => !r[0]).length, off: Object.keys(day).filter(d => day[d]) };
   }
 
   /* 금액 → 날짜 순 정렬(안정 정렬): 날짜 오름차순, 같은 날이면 금액 오름차순, 같으면 원래 순서(대변 4 → 차변 3) */
@@ -2257,9 +2340,9 @@ const CARD = (() => {
   function downloadJr(out, opts) {
     const name = (opts.name || "").replace(/[\\/:*?"<>|]/g, "");
     const label = out.kind === "bank" ? "통장" : KIND[out.kind].file;
-    return jrDownload(out, opts.set || {}, `일반전표_${label}${name ? "_" + name : ""}.xls`);
+    return formDownload(jrLines(out, opts.set || {}), opts.bizno, `일반전표_${label}${name ? "_" + name : ""}.xls`);
   }
-  return { classify, bizType, run, readVend, matchVend, codeOf, download, downloadJr, SAL_FLAG, runAoa, etcAoa, bankAoa, jrBuy, jrLearn, jrLines, jrAoa, jrSheets, buySheets, etcSheets, ACCT, KIND };
+  return { classify, bizType, run, readVend, matchVend, codeOf, download, downloadJr, SAL_FLAG, runAoa, etcAoa, bankAoa, jrBuy, jrLearn, jrLines, fillForm, formDownload, editedLines, readBook, jrSheets, buySheets, etcSheets, ACCT, KIND };
 })();
 
 /* ---------- 통합고용세액공제 화면 (emp.js) ---------- */
@@ -2307,7 +2390,7 @@ function cardLibs(){
     kind=k; const t=KTXT[k];
     $("cKind").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.k===k));
     $("cSrcL").textContent=t.src; $("cSrcH").textContent=t.srcH; $("cHistL").textContent=t.hist; $("cHistH").textContent=t.histH;
-    $("cOutF").classList.toggle("hidden",k==="etc"||k==="bank"); $("cBuy").classList.toggle("hidden",k==="etc"||k==="bank"||outMode==="jr"); $("cEtc").classList.toggle("hidden",k!=="etc"); $("cBank").classList.toggle("hidden",k!=="bank");
+    $("cOutF").classList.toggle("hidden",k==="etc"||k==="bank"); $("cBuy").classList.toggle("hidden",k==="etc"||k==="bank"||outMode==="jr"); $("cEtc").classList.toggle("hidden",k!=="etc"); $("cBank").classList.toggle("hidden",k!=="bank"); $("cFormF").classList.toggle("hidden",k==="etc");
     $("cBig").value=t.big; $("cHist").value=""; $("cFile").value=""; setFile(null); $("cErr").innerHTML=""; last=null; empty();
   }
   const OUTH={jr:"전부 불공제 → 일반전표: 차) 업종별 비용 / 대) 253 미지급금(카드별 거래처) → 편집본 시트", buy:"공제·불공제 여부를 판단해 공제분은 57 카과·61 현과, 불공제는 일반 → 세무사랑 카드 매입 업로드 양식"};
@@ -2354,7 +2437,19 @@ function cardLibs(){
     }catch(err){ $("cErr").innerHTML=`<div class="cerr">${esc(err.message||err)}</div>`; }
     finally{ $("cRun").disabled=!file; $("cRun").textContent="1차 검토 실행"; }
   });
-  const dlBind=()=>$("cDl").addEventListener("click",async()=>{ try{ await CARD.download(last.out,last.o); }catch(err){ $("cErr").innerHTML=`<div class="cerr">${esc(err.message||err)}</div>`; } });
+  // 세무사랑 전송 양식: 사업자등록번호는 업체 이름별로 이 브라우저에 기억
+  const bizOf=()=>{ const v=$("fBiz").value.replace(/\D/g,""); if(v&&v.length!==10) throw new Error("사업자등록번호는 숫자 10자리로 적어 주세요."); const n=$("cName").value.trim(); if(v&&n) coPatch(n,{bizno:v}); return v; };
+  const bizLoad=()=>{ const b=(CO()[$("cName").value.trim()]||{}).bizno; $("fBiz").value=b||""; };
+  $("cName").addEventListener("change",bizLoad);
+  const NOBIZ="사업자등록번호를 안 적어서 양식 O3칸이 비어 있어요. 세무사랑에 올릴 회사 번호와 같아야 하니 채워 주세요.";
+  $("fEdit").addEventListener("change",async e=>{ const f=e.target.files[0]; if(!f) return; const msg=t=>$("fMsg").innerHTML=t; msg("만드는 중…");
+    try{ const b=bizOf(); await cardLibs(); const r=CARD.editedLines(await CARD.readBook(f)); const n=$("cName").value.trim().replace(/[\\/:*?"<>|]/g,"");
+      await CARD.formDownload(r.lines,b,`일반전표전송${n?"_"+n:""}.xls`);
+      const w=[!b?NOBIZ:"", r.noAcct?`계정과목이 빈 줄 ${r.noAcct}개`:"", r.noVend?`거래처코드가 빈 줄 ${r.noVend}개`:"", r.badDate?`날짜를 못 읽은 줄 ${r.badDate}개`:"", r.off.length?`차변·대변이 안 맞는 날 ${r.off.join(", ")}`:""].filter(Boolean);
+      msg(`✔ ${r.lines.length}줄을 채웠어요.${w.length?` <span style="color:var(--red)">⚠ ${esc(w.join(" · "))}</span>`:""}`); }
+    catch(err){ msg(`<span style="color:var(--red)">${esc(err.message||err)}</span>`); } e.target.value=""; });
+  const dlFBind=()=>{ if($("cDlF")) $("cDlF").addEventListener("click",async()=>{ $("cErr").innerHTML=""; try{ const b=bizOf(); await cardLibs(); await CARD.downloadJr(last.out,{...last.o,bizno:b}); if(!b) $("cErr").innerHTML=`<div class="cerr">${NOBIZ}</div>`; }catch(err){ $("cErr").innerHTML=`<div class="cerr">${esc(err.message||err)}</div>`; } }); };
+  const dlBind=()=>{ dlFBind(); return $("cDl").addEventListener("click",async()=>{ try{ await CARD.download(last.out,last.o); }catch(err){ $("cErr").innerHTML=`<div class="cerr">${esc(err.message||err)}</div>`; } }); };
   const learnTxt=n=>n?`<div class="hint" style="margin:-6px 0 12px">지난 처리 파일에서 ${n}곳(명)을 학습해 적용했어요.</div>`:"";
   function renderBuy({out}){
     const R=out.res, nd=R.filter(x=>x.d==="불공제").length, big=R.filter(x=>x.big).length, chk=R.filter(x=>x.flag&&!x.big).length;
@@ -2405,7 +2500,7 @@ function cardLibs(){
         <div class="kpi red"><span>고액 검토</span><b>${big}</b></div>
         <div class="kpi yel"><span>확인 필요</span><b>${chk}</b></div>
       </div>${learnTxt(out.learned)}
-      <div class="panel"><div class="panel-h">거래처코드 · 엑셀 받기<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="dlbtn" id="cDl">⬇ 엑셀 받기 (원본·${bank?"출금·입금":"편집본"})</button></span></div>
+      <div class="panel"><div class="panel-h">거래처코드 · 엑셀 받기<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="dlbtn" id="cDl">⬇ 엑셀 받기 (원본·${bank?"출금·입금":"편집본"})</button><button class="dlbtn" id="cDlF">⬇ 세무사랑 전송 양식</button></span></div>
         <div class="pbody jcodes">${codes}
           
           <div class="hint" id="jMiss"></div>
