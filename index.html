@@ -1658,7 +1658,7 @@ const CARD = (() => {
     ["과태료", K("과태료","범칙금","주정차","가산금","벌금"), 817, null, "", "세금과공과로 넣고 결산 때 손금불산입"],
     ["취득세", K("취득세"), 817, null, "", "자산을 살 때 낸 취득세면 비용이 아니라 그 자산 금액에 더함"],
     ["세금과공과", K("자동차세","주민세","사업소분","등록면허","재산세","면허세","등록세","종부세","종합부동산세","인지세","수입인지","수입증지","법원행정처","교통유발","환경개선","도로점용","^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)(등록|재산|자동차|주민)"), 817, null, "", ""],
-    ["지방세", K("지방세"), 254, null, "", "무슨 세금인지 확인: 급여 원천분이면 예수금(254), 주민세·등록면허세면 세금과공과(817)"],
+    ["지방세", K("지방세","위택스","이택스"), 817, null, "", ""],   // 세목은 crossCheck에서 날짜·금액으로 정함
     ["공탁금", /공탁금(?!.*보험)/, "AP", null, "", "비용도 미지급금도 아닌 자산(돌려받을 보증금 성격) → 회사에서 쓰는 보증금 계정으로 고치기"],
     ["보증금", K("보증금"), 258, 258, "", "낸 보증금이면 자산(임차보증금), 받았던 보증금을 돌려준 거면 258"],
     ["환불", /^(?!.*(금이동|이체)).*(환불|반환|취소)/, 108, null, "cust", ""],
@@ -1678,6 +1678,7 @@ const CARD = (() => {
     ["과제 정산금", K("RCMS","연구비","사업비","과제"), "AP", 253, "", "정부과제 돈: 과제 전용통장과 오간 거면 통장대체, 아니면 국고보조금·과제비 확인"],
     ["세금계산서 거래처", K("전기요금","도시가스","가스요금","렌탈","정수","노무","택스홈","조정수수료","기장","사무기","브로드밴드","SKB","SKT","KT","LGU","인터넷","통신요금","에스원","로지스"), "AP", null, "", ""],   // AP = 거래처 대금 계정(기본 253 미지급금, 외상매입금 쓰는 회사는 251)
   ];
+  const SAL_FLAG = "급여 계정 선택 필요: 급여 전표 대변이 미지급비용(262)인지 미지급금(253)인지 확인";
   const isName = t => /^[김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노하곽성차주우구민진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용][가-힣]{2}$/.test(t) && !/(료|비|금|점|사|원|동|품|세|넷|존)$/.test(t);   // 사람 이름처럼 보이는 세 글자
   const AP_FLAG = "세금계산서·카드·현금영수증이 있으면 미지급금, 없으면 바로 비용";
   const lump = c => c >= 800 || c === 103;   // 바로 비용이거나 통장대체
@@ -1695,16 +1696,26 @@ const CARD = (() => {
       else set(x, "종합소득세", 338, "종합소득세면 인출금, 부가세면 261", "월말에 낸 국세 → 대표자 종합소득세");
       if (x.acct === 261) x.tax = /부가세/.test(x.why) ? "vat" : "cit";
     }
+    /* 이름만으로 세목을 모르는 지방세(지방세납부·위택스·시군구청): ① 원천세의 10%인지 ② 납부 날짜 순으로 판단 (2026-12-23 사용자 지시)
+       매달 10일 특별징수분·종업원분 / 1.16~31 등록면허세(면허분) / 4월 말 법인지방소득세(12월 결산) / 5월 말 개인지방소득세 / 6·12.16~ 자동차세 / 7·9.16~ 재산세 / 8.1~31 주민세(사업소분) */
+    const isWh = y => y.dir === "출금" && y.cat === "원천세" && !y.loc && !/지방|특징|특별징수/.test(y.memo);
+    const gap = (a, b) => Math.abs(Date.UTC(a.d8 / 1e4 | 0, mon(a) - 1, day(a)) - Date.UTC(b.d8 / 1e4 | 0, mon(b) - 1, day(b))) / 864e5;
     for (const x of res) {
-      if (!free(x) || x.dir !== "출금") continue;
-      if (/(시|군|구)청$/.test(x.memo.trim())) {   // 같은 날 원천세의 약 10%면 지방소득세
-        const t = res.filter(y => y.dir === "출금" && y.d8 === x.d8 && y.cat === "원천세" && y !== x && !/지방|특징|특별징수|(시|군|구)청/.test(y.memo)).reduce((a, y) => a + y.amt, 0);
-        if (t && Math.abs(x.amt / t - 0.1) < 0.01) set(x, "원천세", 254, "", "같은 날 낸 원천세의 10% → 지방소득세(예수금)"), x.loc = true;
-        else set(x, "세금과공과", 817, "무슨 납부인지 확인 (급여 원천분 지방소득세면 254)", "시·군·구청 납부 → 세금과공과");
-      }
+      if (x.dir !== "출금" || !(x.cat === "지방세" || (free(x) && /(시|군|구)청$/.test(x.memo.trim())))) continue;
+      const m = mon(x), d = day(x), wh = res.filter(y => isWh(y) && gap(x, y) <= 3), t = wh.reduce((a, y) => a + y.amt, 0);
+      const ten = (t && Math.abs(x.amt / t - 0.1) < 0.01) || wh.some(y => Math.abs(x.amt / y.amt - 0.1) < 0.003);
+      const cost = (n, more) => set(x, "세금과공과", 817, `${n}로 봄 · 고지서 확인${more ? " · " + more : ""}`, `${m}월 ${d}일 납부 → ${n}`);
+      if (ten) { set(x, "원천세", 254, "", "원천세의 10% → 원천징수한 지방소득세(예수금)"); x.whl = true; }
+      else if (m === 8) cost("주민세(사업소분)", d <= 15 ? "급여 원천분 지방소득세면 254" : "");
+      else if (d >= 5 && d <= 15) { set(x, "원천세", 254, "10일쯤 냈지만 원천세의 10%와 안 맞음 · 원천징수 지방소득세면 254, 주민세(종업원분)면 817", `${m}월 ${d}일 납부 → 지방소득세(특별징수분)로 봄`); x.whl = true; }
+      else if (m === 1 && d >= 16) cost("등록면허세(면허분)", "자동차세 연납일 수도 있음");
+      else if ((m === 4 && d >= 16) || (m === 5 && d <= 4)) corp ? (set(x, "법인세·부가세", 261, "법인지방소득세(12월 결산)로 봄 · 신고서와 맞추기", `${m}월 ${d}일 납부 → 법인지방소득세`), x.citl = true) : set(x, "세금과공과", 817, "무슨 지방세인지 고지서 확인", "세목을 알 수 없는 지방세");
+      else if (((m === 5 && d >= 16) || (m === 6 && d <= 4)) && !corp) set(x, "개인지방소득세", 338, "대표자 종합소득분 지방소득세로 봄(비용 아님) · 신고서와 맞추기", `${m}월 ${d}일 납부 → 개인지방소득세`);
+      else if ((m === 6 && d >= 16) || (m === 7 && d <= 4) || (m === 12 && d >= 16)) cost("자동차세");
+      else if ((m === 7 || m === 9) && d >= 16) cost("재산세");
+      else set(x, "세금과공과", 817, "무슨 지방세인지 고지서 확인 (원천분이면 254, 법인지방소득세면 261)", "세목을 알 수 없는 지방세");
+      x.loc = true;
     }
-    for (const x of res) if (x.cat === "지방세" && [1, 8].includes(mon(x)) && x.dir === "출금")
-      set(x, "세금과공과", 817, `${mon(x) === 8 ? "주민세(사업소분)" : "등록면허세"}로 봄 · 고지서 확인`, `${mon(x)}월 지방세 → 세금과공과`), x.loc = true;
     const core = t => s(t).normalize("NFKC").replace(/주식회사|유한회사|유한회$|유한$|\((주|유|사)\)|㈜/g, "").trim().replace(BANKS, "").replace(/[^0-9A-Za-z가-힣]/g, "");
     for (const x of res) {
       if (x.dir !== "입금" || !(free(x) || x.cat === "환불" || x.cat === "통장이동")) continue;
@@ -1780,6 +1791,8 @@ const CARD = (() => {
     const top = o => { const out = {}; for (const k in o) out[k] = JSON.parse(Object.entries(o[k]).sort((x, y) => y[1] - x[1])[0][0]); return out; };
     const T = { buy: top(L.buy), bank: top(L.bank) };
     T.ap = L.ap ? 251 : null;
+    const sal = {}; for (const k in L.bank) if (/^출금\|.*(급여|월급|상여)/.test(k)) for (const [v, n] of Object.entries(L.bank[k])) if ([253, 262].includes(+v)) sal[v] = (sal[v] || 0) + n;
+    T.sal = Object.keys(sal).length === 1 ? +Object.keys(sal)[0] : null;   // 지난 처리에서 급여를 한 계정으로만 넣었을 때만 따름
     T.n = Object.keys(T.buy).length + Object.keys(T.bank).length;
     return T;
   }
@@ -1850,7 +1863,7 @@ const CARD = (() => {
     const owner = s(opts.owner).replace(/\s/g, ""), bankAc = parseInt(opts.bankAcct) || 103, big = opts.big || 1000000;
     const bankCode = parseInt(opts.bankCode) || null, cust = parseInt(opts.custCode) || null;
     const apAcct = [251, 253].includes(+opts.apAcct) ? +opts.apAcct : L.ap || 253;   // 거래처 대금: 업체 설정 → 지난 처리에 251이 있으면 251 → 기본 253 (2026-12-23)
-    const salAcct = [253, 262].includes(+opts.salAcct) ? +opts.salAcct : null;   // 급여 전표에서 급여를 253으로 잡는 회사
+    const salAcct = [253, 262].includes(+opts.salAcct) ? +opts.salAcct : L.sal || null;   // 급여는 회사마다 미지급비용·미지급금이 달라 정하지 않음: 고른 값 → 지난 처리 → 빈칸(선택 요청)
     const res = [], seen = new Set();
     for (const row of t.rows) {
       if (t.done) { const key = JSON.stringify(row.slice(0, t.stop)); if (seen.has(key)) continue; seen.add(key); }   // 이미 처리한 파일(두 줄씩)이면 한 번만
@@ -1863,11 +1876,14 @@ const CARD = (() => {
       const desc = t.desc.map(j => s(row[j]).trim()).filter(Boolean).join(" / ");
       let cat = "기타", acct = null, code = null, ck = null, flag = "", why = "", ap = false;
       const m = L.bank[dir + "|" + nk(memo)], txt = `${jy.replace(/인터넷(뱅킹)?|모바일(뱅킹)?|스마트(폰|뱅킹)?|폰뱅킹|텔레뱅킹|펌뱅킹|타행|대체/g, "")} ${memo}`;   // 적요의 「인터넷」은 이체 방법이라 통신요금으로 보지 않음
-      let rule = null, free = false;
+      let rule = null, free = false, sal = false;
       for (const [c, pat, ao, ai_, cd, f] of BANK) { if (!pat.test(c === "환불" || c === "통장이동" || c === "공탁금" || /^\^/.test(pat.source) ? memo : txt) && !pat.test(memo)) continue; const a = dir === "출금" ? ao : ai_; if (a == null) continue; rule = { c, a, f, cd }; break; }
       // 지난 처리와 규칙이 다를 때: 지난번이 미지급금(251·253)인데 규칙이 바로 비용·통장대체면 규칙을 따르고 표시, 그 밖에는 지난 처리(회사 방식)를 따름
+      // 같은 이름으로 여러 세금이 나가는 것(국고·세무서·지방세납부·구청)은 지난 처리보다 날짜·금액 판단이 먼저
+      const byDate = dir === "출금" && (rule ? rule.c === "지방세" : /국고|세무서|국세|(시|군|구)청$/.test(memo));
       const over = m && [251, 253].includes(m) && rule && rule.a !== "AP" && lump(rule.a);
-      if (m && !over) { acct = m; cat = "학습"; why = "지난 처리 기준(같은 내용) · 계정만"; ap = false;
+      if (m && !over && !byDate) { acct = m; cat = "학습"; why = "지난 처리 기준(같은 내용) · 계정만"; ap = false;
+        if ([253, 262].includes(acct) && /급여|월급|상여/.test(memo)) { sal = true; if ([253, 262].includes(+opts.salAcct)) acct = +opts.salAcct; }
         ck = [901, 931].includes(acct) || (acct === 831 && /수수료/.test(txt)) ? "bank" : acct === 108 ? "cust" : acct === 253 && /카드|체크|결제대금/.test(txt) ? "card" : null;
         if (acct === 254 && /산재/.test(txt)) flag = "지난 처리는 예수금 · 산재는 전액 회사 부담(보험료 821)인지 확인"; }
       else if (owner && desc.replace(/\s/g, "").includes(owner)) {
@@ -1878,13 +1894,13 @@ const CARD = (() => {
         if (rule) { cat = rule.c; ap = rule.a === "AP"; acct = ap ? apAcct : rule.a; flag = rule.f; ck = rule.cd || null; if (over) flag = `지난 처리는 ${m} · ` + (flag || "규칙대로 바로 비용"); }
         else if (dir === "입금") { acct = 108; ck = "cust"; cat = "매출 입금"; free = true; }
         else { ap = true; acct = apAcct; cat = "거래처 대금"; flag = AP_FLAG; free = true; }
-        if (cat === "급여" && salAcct) acct = salAcct;
+        if (cat === "급여" && !/퇴직금/.test(memo)) { acct = salAcct; sal = true; if (!acct) flag = SAL_FLAG; }
         if (cat === "원천세" && dir === "입금") flag = "세금 환급 입금인지 확인";
         if (cat === "4대보험" && dir === "입금") flag = "보험료 환급: 근로자분은 예수금, 회사부담분은 그 비용에서 빼기";
         if (cat === "수수료" && amt > 50000) flag = "금액이 커서 수수료가 맞는지 확인";
         why = `${cat} → ${ACCT[acct] || acct}`;
       }
-      res.push({ date: s(row[t.di]).slice(0, 19), d8: date8(row[t.di]), dir, amt, memo: memo || jy, desc, acct, code, ck, nm: ACCT[acct] || "", cat, why, flag, ap, free, big: false, raw: row });
+      res.push({ date: s(row[t.di]).slice(0, 19), d8: date8(row[t.di]), dir, amt, memo: memo || jy, desc, acct, code, ck, nm: ACCT[acct] || "", cat, why: sal && !acct ? "급여 계정을 아직 안 고름" : why, flag, ap, free, sal, big: false, raw: row });
     }
     crossCheck(res, corp, apAcct);
     const ROUTINE = ["급여", "원천세", "4대보험", "산재보험", "고용·산재 합산", "이자", "수수료", "카드", "법인세·부가세"];
@@ -1895,7 +1911,7 @@ const CARD = (() => {
     if (!res.length) throw new Error("입금·출금 금액이 있는 거래를 찾지 못했어요.");
     let acctNo = "";
     for (const aoa of books) for (const r of aoa.slice(0, 6)) { const mm = s((r || []).join(" ")).match(/계좌번호\s*[:：]?\s*([\d-]{6,})/); if (mm) { acctNo = mm[1].replace(/-/g, ""); break; } }
-    return { kind: "bank", mode: "jr", corp, t, res, learned: L.n, bankAc, bankCode, cust, acctNo, cardPay: null, apAcct, salAcct: salAcct || 262 };
+    return { kind: "bank", mode: "jr", corp, t, res, learned: L.n, bankAc, bankCode, cust, acctNo, cardPay: null, apAcct, salAcct };
   }
 
   /* 거래처 목록(세무사랑 거래처등록 LIST)과 통장 적요 맞추기.
@@ -1963,7 +1979,7 @@ const CARD = (() => {
       else if (/산재보험/.test(t) && !/고용/.test(t)) v = eq("산재보험");
       else if (/국민건강|건강보험/.test(t)) v = eq("건강보험", "국민건강보험");
       else if (/법인지방|법소/.test(t)) v = eq("법인지방소득세");
-      else if (x.loc) v = x.cat === "원천세" ? eq("지방소득세") : one(P.filter(q => /(시|군|구)청$/.test(q.k) && !/점$/.test(q.k)));
+      else if (x.loc) v = x.whl ? eq("지방소득세") : x.citl ? eq("법인지방소득세") : one(P.filter(q => /(시|군|구)청$/.test(q.k) && !/점$/.test(q.k)));
       else if (x.tax === "vat") v = one(P.filter(q => /세무서$/.test(q.k)));
       else if (x.tax === "cit") v = eq("법인세");
       else if (/법인세/.test(t)) v = eq("법인세");
@@ -2236,7 +2252,7 @@ const CARD = (() => {
     const label = out.kind === "bank" ? "통장" : KIND[out.kind].file;
     return jrDownload(out, opts.set || {}, `일반전표_${label}${name ? "_" + name : ""}.xls`);
   }
-  return { classify, bizType, run, readVend, matchVend, codeOf, download, downloadJr, runAoa, etcAoa, bankAoa, jrBuy, jrLearn, jrLines, jrAoa, jrSheets, buySheets, etcSheets, ACCT, KIND };
+  return { classify, bizType, run, readVend, matchVend, codeOf, download, downloadJr, SAL_FLAG, runAoa, etcAoa, bankAoa, jrBuy, jrLearn, jrLines, jrAoa, jrSheets, buySheets, etcSheets, ACCT, KIND };
 })();
 
 /* ---------- 통합고용세액공제 화면 (emp.js) ---------- */
@@ -2348,7 +2364,7 @@ function cardLibs(){
       <div class="hint" style="margin:-6px 0 12px">${ent==="법인"?"🏢 법인 (개인 용도 → 가지급금 134)":"👤 개인사업자 (개인 용도 → 인출금 338)"} · 고객사 업종: ${esc(out.biz.type)}${out.biz.type==="도소매"?` · 상품 계정 ${out.biz.goods}${out.goodsLearned?" (지난 처리 파일에서 학습)":""}`:""} · ${esc(prof)}</div>
       <div class="panel"><div class="panel-h">검토 필요 <span class="n">${rv.length}</span><span style="margin-left:auto"><button class="dlbtn" id="cDl">⬇ 1차검토 엑셀 받기</button></span></div>
         <div class="cscroll" style="max-height:380px"><table class="ctbl"><thead><tr><th>구분</th><th>${dl}</th><th>가맹점명</th><th>합계</th><th>판단</th><th>계정</th><th>확인할 것</th></tr></thead><tbody>
-        ${rv.map(x=>row(x,`<td>${x.big?"고액":"확인"}</td><td>${esc(x.r["승인일자"])}</td><td>${esc(x.r["가맹점명"])}</td><td class="n">${fmt(x.r["합계"])}</td><td>${x.d}</td><td>${x.acct} ${esc(x.nm)}</td><td>${esc(x.flag)}</td>`)).join("")||'<tr><td colspan="7" class="cmsg">검토할 건이 없어요.</td></tr>'}
+        ${rv.map(x=>row(x,`<td>${x.big?"고액":"확인"}</td><td>${esc(x.r["승인일자"])}</td><td>${esc(x.r["가맹점명"])}</td><td class="n">${fmt(x.r["합계"])}</td><td>${x.d}</td><td>${x.acct||"선택 필요"} ${esc(x.nm)}</td><td>${esc(x.flag)}</td>`)).join("")||'<tr><td colspan="7" class="cmsg">검토할 건이 없어요.</td></tr>'}
         </tbody></table></div></div>
       <div class="panel"><div class="panel-h">전체 분류 결과 <span class="n">${R.length}</span></div>
         <div class="cscroll"><table class="ctbl"><thead><tr><th>${dl}</th><th>가맹점명</th><th>유형</th><th>합계</th><th>공제여부</th><th>계정</th><th>구분 이유</th></tr></thead><tbody>
@@ -2371,7 +2387,7 @@ function cardLibs(){
       ? `<div class="jrow"><span>통장 거래처코드${out.acctNo?` <small>(계좌 ${esc(out.acctNo.slice(-6))})</small>`:""}</span>${inp("bank",set.bankCode,"예: 98003")}</div>
          <div class="jrow"><span>입금 고객 거래처 <small>(108 외상매출금)</small></span>${inp("cust",set.custCode,"직접 입력")}</div>
          <div class="jrow"><span>카드대금·체크카드 거래처 <small>(253 미지급금 ${R.filter(x=>x.ck==="card").length}건)</small></span>${inp("cardPay",set.cardPay,"예: 744")}</div>
-         <div class="jrow"><span>거래처 대금 계정 <small>(${R.filter(x=>x.ap).length}건 · 외상매입금 쓰는 회사만 251)</small></span><select id="jAp" class="jcode2" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:inherit;font:inherit"><option value="253"${out.apAcct===253?" selected":""}>253 미지급금</option><option value="251"${out.apAcct===251?" selected":""}>251 외상매입금</option></select></div>${R.some(x=>x.cat==="급여")?`<div class="jrow"><span>급여 이체 계정 <small>(${R.filter(x=>x.cat==="급여").length}건 · 급여 전표 대변과 같게)</small></span><select id="jSal" class="jcode2" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:inherit;font:inherit"><option value="262"${out.salAcct===262?" selected":""}>262 미지급비용</option><option value="253"${out.salAcct===253?" selected":""}>253 미지급금</option></select></div>`:""}`
+         <div class="jrow"><span>거래처 대금 계정 <small>(${R.filter(x=>x.ap).length}건 · 외상매입금 쓰는 회사만 251)</small></span><select id="jAp" class="jcode2" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:inherit;font:inherit"><option value="253"${out.apAcct===253?" selected":""}>253 미지급금</option><option value="251"${out.apAcct===251?" selected":""}>251 외상매입금</option></select></div>${R.some(x=>x.sal)?`<div class="jrow"><span>급여 이체 계정 <small>(${R.filter(x=>x.sal).length}건 · 급여 전표 대변과 같게)</small></span><select id="jSal" class="jcode2" style="padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:inherit;font:inherit"><option value=""${out.salAcct?"":" selected"}>골라 주세요</option><option value="262"${out.salAcct===262?" selected":""}>262 미지급비용</option><option value="253"${out.salAcct===253?" selected":""}>253 미지급금</option></select></div>`:""}`
       : out.kind==="card"
         ? Object.keys(set.cards).map(k=>`<div class="jrow"><span>카드 ${esc(k.length>8?k.slice(0,4)+"-…-"+k.slice(-4):k||"(번호 없음)")} <small>${R.filter(x=>x.cno===k).length}건</small></span>${inp("card:"+k,set.cards[k],"예: 99616")}</div>`).join("")
         : `<div class="jrow"><span>대변 253 거래처</span>${inp("cash",set.cashCode,"직접 입력")}</div>`;
@@ -2390,17 +2406,17 @@ function cardLibs(){
         </div></div>
       <div class="panel"><div class="panel-h">검토 필요 <span class="n">${rv.length}</span></div>
         <div class="cscroll" style="max-height:360px"><table class="ctbl"><thead><tr><th>구분</th><th>날짜</th>${bank?"<th>입출</th>":""}<th>내용</th><th>금액</th><th>계정</th>${bank?"<th>거래처</th>":""}<th>확인할 것</th></tr></thead><tbody>
-        ${rv.map(x=>row(x,`<td>${x.big?"고액":"확인"}</td><td>${esc(x.date.slice(0,10))}</td>${bank?`<td>${x.dir}</td>`:""}<td>${esc(bank?x.desc:x.name)}</td><td class="n">${fmt(x.amt)}</td><td>${x.acct} ${esc(x.nm)}</td>${vcell(x)}<td>${esc(x.flag)}</td>`)).join("")||`<tr><td colspan="8" class="cmsg">검토할 건이 없어요.</td></tr>`}
+        ${rv.map(x=>row(x,`<td>${x.big?"고액":"확인"}</td><td>${esc(x.date.slice(0,10))}</td>${bank?`<td>${x.dir}</td>`:""}<td>${esc(bank?x.desc:x.name)}</td><td class="n">${fmt(x.amt)}</td><td>${x.acct||"선택 필요"} ${esc(x.nm)}</td>${vcell(x)}<td>${esc(x.flag)}</td>`)).join("")||`<tr><td colspan="8" class="cmsg">검토할 건이 없어요.</td></tr>`}
         </tbody></table></div></div>
       <div class="panel"><div class="panel-h">전체 <span class="n">${R.length}</span></div>
         <div class="cscroll"><table class="ctbl"><thead><tr><th>날짜</th>${bank?"<th>입출</th>":""}<th>내용</th>${bank?"":"<th>업종</th>"}<th>금액</th><th>계정</th>${bank?"<th>거래처</th>":""}<th>근거</th></tr></thead><tbody>
-        ${R.map(x=>row(x,`<td>${esc(x.date.slice(0,10))}</td>${bank?`<td>${x.dir}</td>`:""}<td>${esc(bank?x.desc:x.name)}</td>${bank?"":`<td>${esc(x.up)}</td>`}<td class="n">${fmt(x.amt)}</td><td>${x.acct} ${esc(x.nm)}</td>${vcell(x)}<td>${esc(x.why)}</td>`)).join("")}
+        ${R.map(x=>row(x,`<td>${esc(x.date.slice(0,10))}</td>${bank?`<td>${x.dir}</td>`:""}<td>${esc(bank?x.desc:x.name)}</td>${bank?"":`<td>${esc(x.up)}</td>`}<td class="n">${fmt(x.amt)}</td><td>${x.acct||"선택 필요"} ${esc(x.nm)}</td>${vcell(x)}<td>${esc(x.why)}</td>`)).join("")}
         </tbody></table></div></div>`;
     const miss=()=>{ const has=x=>x.vc?1:x.ck==="bank"?parseInt(set.bankCode):x.ck==="cust"?parseInt(set.custCode):x.ck==="card"?parseInt(set.cardPay):0, nb=bank?R.filter(x=>!has(x)).length:0;
-      const m=bank?[!parseInt(set.bankCode)?"통장 거래처코드가 비어 있어요.":"", nb?(out.unk?`확인요망(${out.unk}) ${R.filter(x=>CARD.codeOf(x,0,set.custCode,set.cardPay,out.unk)===out.unk).length}건 있어요.`:`상대 거래처를 직접 채울 줄이 ${nb}건 있어요.`):""].filter(Boolean).join(" "):out.kind==="card"?(Object.values(set.cards).some(v=>!parseInt(v))?"비어 있는 카드 거래처코드가 있어요.":""):(!parseInt(set.cashCode)?"대변 253 거래처코드가 비어 있어요.":""); $("jMiss").innerHTML=m?`<span style="color:var(--red)">⚠ ${m}${out.unk?"":" 그대로 받으면 거래처 칸이 비어 있어요."}</span>`:""; };
+      const m=bank?[R.some(x=>x.sal&&!x.acct)?"급여 이체 계정을 골라 주세요(안 고르면 계정 칸이 비어 있어요).":"", !parseInt(set.bankCode)?"통장 거래처코드가 비어 있어요.":"", nb?(out.unk?`확인요망(${out.unk}) ${R.filter(x=>CARD.codeOf(x,0,set.custCode,set.cardPay,out.unk)===out.unk).length}건 있어요.`:`상대 거래처를 직접 채울 줄이 ${nb}건 있어요.`):""].filter(Boolean).join(" "):out.kind==="card"?(Object.values(set.cards).some(v=>!parseInt(v))?"비어 있는 카드 거래처코드가 있어요.":""):(!parseInt(set.cashCode)?"대변 253 거래처코드가 비어 있어요.":""); $("jMiss").innerHTML=m?`<span style="color:var(--red)">⚠ ${m}${out.unk?"":" 그대로 받으면 거래처 칸이 비어 있어요."}</span>`:""; };
     miss();
-    if($("jSal")) $("jSal").addEventListener("change",ev=>{ const v=+ev.target.value; coPatch(o.name,{sal:v}); out.salAcct=v; o.bankCode=set.bankCode; out.cust=parseInt(set.custCode)||out.cust; out.cardPay=parseInt(set.cardPay)||out.cardPay;
-      R.forEach(x=>{ if(x.cat==="급여"){ x.acct=v; x.nm=CARD.ACCT[v]; x.why=`급여 → ${x.nm}`; } }); renderJr(L); });
+    if($("jSal")) $("jSal").addEventListener("change",ev=>{ const v=+ev.target.value||null; coPatch(o.name,{sal:v}); out.salAcct=v; o.bankCode=set.bankCode; out.cust=parseInt(set.custCode)||out.cust; out.cardPay=parseInt(set.cardPay)||out.cardPay;
+      R.forEach(x=>{ if(x.sal){ x.acct=v; x.nm=CARD.ACCT[v]||""; x.why=v?`급여 → ${x.nm}`:"급여 계정을 아직 안 고름"; x.flag=v?"":CARD.SAL_FLAG; } }); renderJr(L); });
     if($("jAp")) $("jAp").addEventListener("change",ev=>{ const v=+ev.target.value; coPatch(o.name,{ap:v}); out.apAcct=v; o.bankCode=set.bankCode; out.cust=parseInt(set.custCode)||out.cust; out.cardPay=parseInt(set.cardPay)||out.cardPay;
       R.forEach(x=>{ if(x.ap){ x.acct=v; x.nm=CARD.ACCT[v]; x.why=`${x.cat} → ${x.nm}`; } }); renderJr(L); });
     $("cResult").querySelectorAll(".jcode").forEach(el=>el.addEventListener("input",()=>{
