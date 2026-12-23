@@ -1981,7 +1981,7 @@ const CARD = (() => {
       else if (/고용보험/.test(t) && !/산재/.test(t)) v = eq("고용보험");
       else if (/산재보험/.test(t) && !/고용/.test(t)) v = eq("산재보험");
       else if (/국민건강|건강보험/.test(t)) v = eq("건강보험", "국민건강보험");
-      else if (x.cat === "농어촌특별세") v = eq("농어촌특별세", "농특세") || (x.acct === 261 ? eq("법인세") : null);
+      else if (x.cat === "농어촌특별세") v = (x.acct === 261 && eq("법인농어촌특별세")) || eq("농어촌특별세", "농특세") || (x.acct === 261 ? eq("법인세") : null);
       else if (/법인지방|법소/.test(t)) v = eq("법인지방소득세");
       else if (x.loc) v = x.whl ? eq("지방소득세") : x.citl ? eq("법인지방소득세") : one(P.filter(q => /(시|군|구)청$/.test(q.k) && !/점$/.test(q.k)));
       else if (x.tax === "vat") v = one(P.filter(q => /세무서$/.test(q.k)));
