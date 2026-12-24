@@ -755,7 +755,7 @@
       </div>
     </div>
 
-    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-24f (기본 목록 12-24 시트 기준)</footer>
+    <footer>신고기한·절차는 일반적인 기준입니다. 기한이 주말·공휴일이면 다음 영업일로 연장되며, 사이트 메뉴 이름은 개편으로 바뀔 수 있습니다. 내용 수정은 구글 시트에서 합니다. · 화면 버전 2026-12-24g (기본 목록 12-24 시트 기준)</footer>
   </main>
 </div>
 
@@ -1733,7 +1733,7 @@ const CARD = (() => {
   const interim = d8 => { const m = Math.floor(d8 / 100) % 100, d = d8 % 100; return (m === 8 && d >= 17) || (m === 9 && (d <= 4 || d >= 17)) || (m === 10 && d >= 28) || (m === 11 && d <= 4); };
   const lump = c => c >= 800 || c === 103;   // 바로 비용이거나 통장대체
   /* 줄끼리 견줘 보기: 국고·세무서·구청 납부는 날짜와 금액으로, 통장끼리 오간 돈·되돌려받은 돈은 짝으로 판단 */
-  function crossCheck(res, corp, apAcct) {
+  function crossCheck(res, corp, apAcct, coName) {
     const set = (x, cat, acct, flag, why) => { x.cat = cat; x.acct = acct; x.nm = ACCT[acct] || ""; x.flag = flag; x.why = why; x.ap = false; x.ck = null; };
     const free = x => x.free, day = x => x.d8 % 100, mon = x => Math.floor(x.d8 / 100) % 100;
     // 법인세와 농어촌특별세가 한 줄로 나가는 경우가 있어 나누도록 표시
@@ -1778,13 +1778,32 @@ const CARD = (() => {
       x.loc = true;
     }
     const core = t => s(t).normalize("NFKC").replace(/주식회사|유한회사|유한회$|유한$|\((주|유|사)\)|㈜/g, "").trim().replace(BANKS, "").replace(/[^0-9A-Za-z가-힣]/g, "");
+    // 같은 곳과 앞서 오간 돈(시간순). 이름 앞 5글자가 같거나, 3글자 이름은 똑같을 때만. 「HS」와 「에이치에스」는 같게 봄
+    const AL = {A:"에이",B:"비",C:"씨",D:"디",E:"이",F:"에프",G:"지",H:"에이치",I:"아이",J:"제이",K:"케이",L:"엘",M:"엠",N:"엔",O:"오",P:"피",Q:"큐",R:"알",S:"에스",T:"티",U:"유",V:"브이",W:"더블유",X:"엑스",Y:"와이",Z:"제트"};
+    const who = x => x.who != null ? x.who : (x.who = core(s(x.memo).replace(/대여금|상환/g, "")).toUpperCase().replace(/[A-Z]/g, c => AL[c])), at = x => (s(x.date).match(/\d+/g) || []).map(v => v.padStart(2, "0")).join("").padEnd(14, "0"), ymd = y => s(y.date).slice(0, 10);
+    const same = (a, b) => a.length >= 3 && b.length >= 3 && (a === b || (a.length >= 4 && b.length >= 4 && (b.includes(a.slice(0, 5)) || a.includes(b.slice(0, 5)))));
+    // 우리 회사 이름으로 오간 돈은 환불로 보지 않음: 통장대체·대여금·차입금이 섞여 있어 계정을 비워 고칠 줄로 표시
+    const own = core(coName).toUpperCase().replace(/[A-Z]/g, c => AL[c]), mine = x => own.length >= 3 && who(x).length >= 3 && (own.startsWith(who(x)) || who(x).startsWith(own));
+    for (const x of res) if (free(x) && mine(x) && (x.dir === "입금" || (x.ap && x.cat === "거래처 대금"))) { set(x, "회사 이름", null, "우리 회사 이름으로 오간 돈 · 다른 통장이면 103 + 통장대체, 빌리거나 갚은 돈이면 대여금·차입금", "우리 회사 이름 → 확인"); x.free = false; }
+    const past = x => { const w = who(x); return w.length < 3 ? [] : res.filter(y => y !== x && at(y) < at(x) && same(w, who(y))).sort((a, b) => at(a) < at(b) ? -1 : 1); };
     for (const x of res) {
       if (x.dir !== "입금" || !(free(x) || x.cat === "환불" || x.cat === "통장이동")) continue;
       const near = res.filter(y => y.dir === "출금" && y.d8 === x.d8 && y.amt === x.amt);
       if (/환불|반환/.test(x.memo) && near.length) { set(x, "통장이동", 103, "환불해 주려고 다른 통장에서 옮긴 돈으로 봄 · 확인", "같은 날 같은 금액이 환불로 나감 → 통장대체"); continue; }
       if (!free(x)) continue;
-      const k = core(x.memo).slice(0, 5), back = k.length >= 4 && res.find(y => y.dir === "출금" && y.ap && core(y.memo).includes(k));
-      if (back) { set(x, "되돌려받은 돈", apAcct, `앞서 돈을 보낸 곳에서 들어옴(${back.date.slice(0, 10)} ${back.amt.toLocaleString()}원) · 매출이 아니라 반환·대여금 회수인지 확인`, "보낸 적 있는 곳의 입금 → 미지급금 상계"); x.ap = true; }
+      const h = past(x), lent = h.filter(y => y.dir === "출금" && [114, 179].includes(y.acct)).pop();
+      if (lent) { set(x, "대여금 회수", lent.acct, `전에 빌려준 돈(${ymd(lent)} ${lent.amt.toLocaleString()}원)의 회수로 봄 · 이자가 섞였으면 이자수익(901)으로 나누기`, "대여금을 보낸 곳의 입금 → 대여금 회수"); continue; }
+      if (h.length && h[0].dir === "출금" && h.every(y => y.dir === "입금" || y.ap)) {
+        const out = h.filter(y => y.dir === "출금").reduce((a, y) => a + y.amt, 0), y = h.filter(y => y.dir === "출금").pop();
+        set(x, "되돌려받은 돈", apAcct, `전에 보낸 곳에서 들어온 돈(${ymd(y)} ${y.amt.toLocaleString()}원 보냄) · ${x.amt > out ? "보낸 돈보다 많아요. 매출(108)이나 대여금 회수인지 확인" : "돌려받은 게 맞는지 확인, 빌려준 돈이면 대여금"}`, "보낸 적 있는 곳의 입금 → 미지급금 상계"); x.ap = true; }
+    }
+    // 반대로 먼저 돈을 받은 곳에 나간 돈은 환불로 보고 외상매출금(108) (2026-12-24 사용자 지시). 받은 돈보다 많이 나가면 환불이 아닐 수 있어 미지급금 그대로 두고 표시
+    for (const x of res) {
+      if (x.dir !== "출금" || !free(x) || !x.ap || x.cat !== "거래처 대금" || /전도금|가불|급여/.test(x.memo)) continue;
+      const h = past(x); if (!h.length || h[0].dir !== "입금" || !h.some(y => y.dir === "입금" && y.acct === 108)) continue;
+      const inn = h.filter(y => y.dir === "입금" && y.acct === 108), got = inn.reduce((a, y) => a + y.amt, 0) - h.filter(y => y.dir === "출금" && y.acct === 108).reduce((a, y) => a + y.amt, 0), y = inn[inn.length - 1];
+      if (x.amt <= got + 1000) { set(x, "받은 곳에 환불", 108, `전에 돈을 받은 곳에 나간 돈(${ymd(y)} ${y.amt.toLocaleString()}원 받음) · 환불이 맞는지 확인, 매입 대금이면 미지급금`, "받은 적 있는 곳의 출금 → 외상매출금 상계(환불)"); x.ck = y.ck; }
+      else x.flag = `전에 돈을 받은 곳(${ymd(y)} ${y.amt.toLocaleString()}원) · 나간 돈이 더 많아 미지급금으로 둠. 환불이면 외상매출금(108)`;
     }
     for (const x of res) {
       if (!free(x) || x.dir !== "출금" || !x.ap || x.cat !== "거래처 대금") continue;
@@ -2069,7 +2088,7 @@ const CARD = (() => {
       }
       res.push({ date: s(row[t.di]).slice(0, 19), d8: date8(row[t.di]), dir, amt, memo: memo || jy, desc, acct, code, ck, nm: ACCT[acct] || "", cat, why: sal && !acct ? "급여 계정을 아직 안 고름" : why, flag, ap, free, sal, ntax, big: false, raw: row });
     }
-    if (!fxCur) crossCheck(res, corp, apAcct);
+    if (!fxCur) crossCheck(res, corp, apAcct, opts.coName);
     if (!res.length) throw new Error("입금·출금 금액이 있는 거래를 찾지 못했어요.");
     let acctNo = "";
     for (const aoa of books) for (const r of aoa.slice(0, 6)) { const mm = s((r || []).join(" ")).match(/계좌번호\s*[:：]?\s*([\d-]{6,})/); if (mm) { acctNo = mm[1].replace(/-/g, ""); break; } }
@@ -2609,7 +2628,7 @@ function cardLibs(){
   const saveCo=()=>{ const n=$("cName").value.trim(); if(!n||kind==="etc") return; try{ const all=CO(); const o0=all[n]||{}; all[n]={...o0,ent,out:outMode,biz:kind==="bank"?(o0.biz||""):$("cBiz").value.trim(),goods:kind==="bank"?(o0.goods||""):$("cGoods").value.trim(),prof:kind==="bank"?(o0.prof||prof):prof,owner:$("bOwner").value.trim()||o0.owner||""}; localStorage.setItem("cardCo",JSON.stringify(all)); }catch(e){} };
 
   const fmt=v=>Math.round(v).toLocaleString("ko-KR");
-  const opts=()=>({kind, ent, out:outMode, owner:$("bOwner").value.trim(), bankAcct:$("bAcct").value.trim(), bankCode:$("bCode").value.trim(), cur:$("bCur").value, fxMethod:(CO()[$("cName").value.trim()]||{}).fxm, fxGain:(CO()[$("cName").value.trim()]||{}).fxp, fxLoss:(CO()[$("cName").value.trim()]||{}).fxl, vend:kind==="bank"?(vend||(vendGet($("cName").value.trim())||{}).list||null):null, apAcct:(CO()[$("cName").value.trim()]||{}).ap, salAcct:(CO()[$("cName").value.trim()]||{}).sal, profile:prof, name:$("cName").value.trim(), learn:learnGet($("cName").value.trim()),
+  const opts=()=>({kind, ent, out:outMode, coName:$("cName").value.trim(), owner:$("bOwner").value.trim(), bankAcct:$("bAcct").value.trim(), bankCode:$("bCode").value.trim(), cur:$("bCur").value, fxMethod:(CO()[$("cName").value.trim()]||{}).fxm, fxGain:(CO()[$("cName").value.trim()]||{}).fxp, fxLoss:(CO()[$("cName").value.trim()]||{}).fxl, vend:kind==="bank"?(vend||(vendGet($("cName").value.trim())||{}).list||null):null, apAcct:(CO()[$("cName").value.trim()]||{}).ap, salAcct:(CO()[$("cName").value.trim()]||{}).sal, profile:prof, name:$("cName").value.trim(), learn:learnGet($("cName").value.trim()),
     biz:$("cBiz").value.trim(), goods:$("cGoods").value.trim(), code:$("eCode").value.trim(), expRate:parseFloat($("eExp").value), attr:$("eAttr").value, payDate:$("ePay").value});
   // 한국은행 매매기준율(매일 자동 수집). 최신 파일을 먼저 읽고, 안 되면 홈페이지에 있는 파일
   let rateP=null;
