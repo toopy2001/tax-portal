@@ -1,0 +1,28 @@
+name: 환율 갱신 (한국은행 매매기준율)
+on:
+  schedule:
+    - cron: "17 1 * * 1-5"   # 평일 오전 10:17 (한국시간)
+  push:
+    branches: [main]
+    paths: [tools/rates.py, .github/workflows/rates.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: rates
+jobs:
+  rates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/rates.py
+        env:
+          ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
+      - run: |
+          git add rates.json
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "환율 갱신"
+          git pull --rebase origin main
+          git push
