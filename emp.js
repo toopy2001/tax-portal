@@ -101,6 +101,8 @@ const EMPCALC = (() => {
     for (let i = 0; i < 3; i++) {
       const base = seq[i + 1];
       if (!valid(base)) { out.terms.push({ label: labels[i], skip: "비교 연도 없음 (2024.12.31 이전 개시 연도는 제외)" }); continue; }
+      // 대기업은 2027.1.1 이후 개시 과세연도를 최초 공제연도로 하는 증가분부터 제외 (2026년에 시작한 2차 공제는 유지)
+      if (opt.size === "대기업" && opt.year - i >= 2027) { out.terms.push({ label: labels[i], skip: `대기업은 ${opt.year - i}년 증가분부터 공제 제외 (2027년 개정)` }); continue; }
       const keys = seq.slice(0, i + 1);
       const fAll = k => c[k].all, fY = k => c[k].youth, fO = k => other(k);
       const tAll = Math.max(0, T2(minOf(keys, fAll) - c[base].all));
@@ -152,14 +154,14 @@ const EMPCALC = (() => {
     return res;
   }
 
-  // 육아휴직 복귀자 추가공제 (법 ⑤: 2026.12.31까지 복귀, 1인당 중소 1,300 / 중견 900만원)
+  // 육아휴직 복귀자 추가공제 (법 ⑤: 2027.12.31까지 복귀(2026.12.2 국회 통과 개정으로 1년 연장), 1인당 중소 1,300 / 중견 900만원)
   function parental(emps, year, opt, allUp) {
     const per = opt.size === "중소" ? 1300 : opt.size === "중견" ? 900 : 0;
     const list = [];
     for (const e of emps) {
       const ret = parseDate(e.retDate); if (!ret || ret.getFullYear() !== year) continue;
       const hire = parseDate(e.hire), why = [];
-      if (ret > new Date(2026, 11, 31)) why.push("2026.12.31 후 복귀");
+      if (ret > new Date(2027, 11, 31)) why.push("2027.12.31 후 복귀");
       if ((+e.retMonths || 0) < 6) why.push("육아휴직 6개월 미만");
       if (hire && monthsBetween(hire, ret) - (+e.retMonths || 0) < 12) why.push("휴직 전 근무 1년 미만으로 보임");
       if (["최대주주", "임원"].includes(e.kind)) why.push("최대주주·친족 등");
@@ -293,7 +295,7 @@ const EMPUI = (() => {
         <td class="n">${C.T2(c.all - c.youth).toFixed(2)}</td></tr>`;
     }).join("");
     const cc = { Y: ys[Y], Y1: ys[Y - 1], Y2: ys[Y - 2], Y3: ys[Y - 3] };
-    const N = C.calcNew(cc, opt());
+    const N = C.calcNew(cc, { ...opt(), year: Y });
     const byYear = {}; Object.keys(ys).forEach(y => byYear[y] = ys[y]);
     const olds = S.olds.filter(o => o.ny !== "" || o.no !== "").map(o => C.calcOld({ first: +o.first, ny: +o.ny || 0, no: +o.no || 0, fAll: +o.fAll || 0, fYouth: +o.fYouth || 0 }, opt(), byYear, Y));
     const P = C.parental(S.emps, Y, opt(), ys[Y].all >= ys[Y - 1].all);
