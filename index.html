@@ -324,6 +324,24 @@
   .ctbl td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   .ctbl tr.r-big td{background:#fde4d8} .ctbl tr.r-chk td{background:#fff6dc} .ctbl tr.r-nd td{color:#6b7385}
   .cscroll{max-height:560px;overflow:auto}
+  .cscroll.tall{max-height:68vh}
+  .ctbl .ed{width:76px;border:1px solid #b9c5dd;border-radius:6px;padding:5px 7px;font:inherit;font-size:13px;background:#fff;color:var(--ink)}
+  .ctbl .ed.v{width:112px} .ctbl .ed:focus{outline:2px solid var(--accent);border-color:var(--accent)}
+  .ctbl .ed.bad{border-color:var(--red);background:#fff1f0}
+  .ctbl .enm{display:block;font-size:11.5px;color:var(--mute);margin-top:3px;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+  .ctbl .same[hidden],.ctbl .okb[hidden]{display:none}
+  #eTbl td:last-child{min-width:0} #eTbl td.tx{white-space:normal;min-width:190px;word-break:keep-all;overflow-wrap:anywhere} #eTbl .why{display:block;font-size:11.5px;line-height:1.45;color:var(--mute);margin-top:3px}
+  .ctbl .enm.red{color:var(--red)}
+  .ctbl .okb,.ctbl .same{border:1px solid var(--line);background:#fff;color:var(--accent);border-radius:6px;padding:4px 9px;font:600 12px inherit;cursor:pointer;white-space:nowrap}
+  .ctbl .same{display:block;margin-top:5px;background:var(--accent-soft)}
+  .ctbl .okb.on{background:#e9f7ef;border-color:#5bb98b;color:#1f7a4d}
+  .etool{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+  .etool button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:7px 13px;font:600 12.5px inherit;color:var(--ink);cursor:pointer}
+  .etool button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .etool input{margin-left:auto;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;width:190px}
+  .dlbtn.go{background:var(--accent);border-color:var(--accent);font-size:14px}
+  .outbox{border-radius:10px;padding:11px 13px;font-size:13px;line-height:1.6;background:#fff1f0;color:#9b1c14} .outbox.good{background:#e9f7ef;color:#1f6b45}
+  .outbox button{margin:6px 6px 0 0}
   .cerr{color:var(--red);background:var(--red-soft);border-radius:8px;padding:10px 12px;font-size:13px;margin-top:10px}
   .cmsg{color:var(--mute);padding:40px 0;text-align:center}
   .kseg{max-width:640px;margin-bottom:16px}
@@ -717,7 +735,7 @@
           </div>
         </div>
         <div class="panel upbox" id="cFormF">
-          <div class="panel-h" id="fTitle">세무사랑 업로드용으로 변환</div>
+          <div class="panel-h" id="fTitle">엑셀에서 고친 파일 변환 (선택)</div>
           <div class="pbody">
             <div class="hint" id="fKind" style="margin:0 0 10px"></div>
             <label class="drop vis" data-drop="fEdit"><b>📤 고친 1차검토 파일 올리기</b>.xls / .xlsx<input type="file" id="fEdit" accept=".xls,.xlsx"><div class="fn"></div></label>
@@ -2022,7 +2040,8 @@ const CARD = (() => {
     return out;
   }
   const isCost = a => a >= 800 && a < 900;   // 비용 계정은 거래처가 없어도 됨
-  const codeOf = (x, bc, cust, cp, unk) => { const c = codeOf0(x, bc, cust, cp); return c || (unk && !isCost(x.acct) && x.ck !== "bank" ? unk : null); };
+  const codeOf = (x, bc, cust, cp, unk) => { if (x.vset) return x.vc || null;   // 화면에서 직접 고친 거래처가 먼저
+    const c = codeOf0(x, bc, cust, cp); return c || (unk && !isCost(x.acct) && x.ck !== "bank" ? unk : null); };
   const codeOf0 = (x, bc, cust, cp) => x.vc ? x.vc : x.ck === "bank" ? (bc || null) : x.ck === "cust" ? (cust || null) : x.ck === "card" ? (cp || x.code || null) : (x.code || null);
   /* 세무사랑 '엑셀자료 일반전표전송' 행 (차변 3 · 대변 4) */
   function jrLines(out, set) {
@@ -2341,8 +2360,12 @@ const CARD = (() => {
   }
   /* 고친 파일에서 이 업체 처리 외우기 (화면에서 업체 이름별로 저장) */
   function learnEdited(used, un) { const L = jrLearn(used); for (const k in L.vb) if ((un || []).includes(L.vb[k])) delete L.vb[k]; return { bank: L.bank, buy: L.buy, vb: L.vb, ap: L.ap, sal: L.sal }; }
+  /* 화면에서 고친 결과를 그대로 외우기: 확인할 것이 남은 줄(skip)은 외우지 않음 */
+  function learnScreen(out, set, un, skip) { const res = out.res.filter(x => !skip(x)); if (!res.length) return {}; return learnEdited(jrSheets({ ...out, res }, set).filter(t => t.title !== "원본").map(t => [t.head, ...t.rows]), un); }
+  const memoKey = x => (x.dir || "") + "|" + nk(x.memo != null ? x.memo : x.name);
+  const findVend = (list, t) => { const k = vn(t); if (!k) return []; const e = list.filter(v => vn(v[1]) === k); return e.length ? e : list.filter(v => vn(v[1]).includes(k) || s(v[2]) === s(t).trim()); };
   function learnVat(books, kind) { const up = books.filter(a => tableFrom(a, "카드종류")); return learnAoa(up.length ? up : books, kind); }   // 세무사랑 붙여넣기 시트가 있으면 그 시트만
-  return { classify, bizType, run, learnEdited, learnVat, readVend, matchVend, codeOf, download, SAL_FLAG, runAoa, etcAoa, bankAoa, jrBuy, jrLearn, jrLines, fillForm, formDownload, editedLines, readBook, jrSheets, buySheets, etcSheets, ACCT, KIND };
+  return { classify, bizType, run, learnEdited, learnScreen, memoKey, findVend, isCost, learnVat, readVend, matchVend, codeOf, download, SAL_FLAG, runAoa, etcAoa, bankAoa, jrBuy, jrLearn, jrLines, fillForm, formDownload, editedLines, readBook, jrSheets, buySheets, etcSheets, ACCT, KIND };
 })();
 
 /* ---------- 통합고용세액공제 화면 (emp.js) ---------- */
@@ -2379,13 +2402,13 @@ function cardLibs(){
   const ownerHint=()=>{ $("bOwnerH").textContent = ent==="법인" ? "대표자 이체: 출금 가지급금(134) · 입금 가수금(257)" : "대표자 이체: 인출금(338)"; };
   // 매입세액공제 받는 곳은 매입 양식이라 변환 없이 기억만 함
   const vatOn=()=>(kind==="card"||kind==="cash")&&outMode==="buy";
-  const fKindShow=()=>{ const v=vatOn(); $("fTitle").textContent=v?"고친 파일로 이 업체 기억하기":"세무사랑 업로드용으로 변환"; $("fRun").textContent=v?"이 업체 처리 기억하기":"세무사랑 양식으로 변환"; $("fBizF").classList.toggle("hidden",v);
-    $("fHint").textContent=v?"공제·불공제와 계정을 고친 파일을 올리면 같은 가맹점은 다음부터 그대로 처리해요. 세무사랑에는 고친 파일의 「세무사랑 붙여넣기」 시트를 매입 양식에 붙여 넣으세요":"고친 값 그대로 「엑셀자료 일반전표전송」 양식에 채우고, 고친 계정·거래처를 이 업체 이름으로 기억해 다음 1차 검토에 써요";
+  const fKindShow=()=>{ const v=vatOn(); $("fTitle").textContent=v?"고친 파일로 이 업체 기억하기":"엑셀에서 고친 파일 변환 (선택)"; $("fRun").textContent=v?"이 업체 처리 기억하기":"세무사랑 양식으로 변환"; $("fBizF").classList.toggle("hidden",v);
+    $("fHint").textContent=v?"공제·불공제와 계정을 고친 파일을 올리면 같은 가맹점은 다음부터 그대로 처리해요. 세무사랑에는 고친 파일의 「세무사랑 붙여넣기」 시트를 매입 양식에 붙여 넣으세요":"화면에서 다 고쳤으면 안 써도 돼요. 엑셀에서 따로 고친 파일을 올리면 고친 값 그대로 「엑셀자료 일반전표전송」 양식에 채우고, 고친 계정·거래처를 이 업체 이름으로 기억해 다음 1차 검토에 써요";
     if(v){ $("fKind").innerHTML=`지금 고른 것: <b>${ent} · ${kind==="card"?"신용카드":"현금영수증"} · 매입세액공제</b>`; return; }
     const u=({bank:["통장",1],card:["신용카드",4],cash:["현금영수증",5]})[kind]; if(u) $("fKind").innerHTML=`지금 고른 것: <b>${ent} · ${u[0]}</b> → 카드사용여부 ${u[1]}`; };
   const setEnt=e=>{ ent=e; fKindShow(); $("cEnt").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.e===e)); try{ localStorage.setItem("cardEnt",e); }catch(_){} ownerHint();
     $("cBizH")&&bizHint(); if(last&&kind!=="etc"){ last=null; empty(); } };
-  $("cEnt").addEventListener("click",ev=>{ const b=ev.target.closest("button"); if(b&&b.dataset.e!==ent) setEnt(b.dataset.e); });
+  $("cEnt").addEventListener("click",ev=>{ const b=ev.target.closest("button"); if(b&&b.dataset.e!==ent&&leaveOk()) setEnt(b.dataset.e); });
   const setFile=f=>{ file=f; $("cFn").textContent=f?f.name:""; $("cDrop").classList.toggle("has",!!f); $("cRun").disabled=!f; };
   const empty=()=>{ $("cResult").innerHTML=`<div class="panel"><div class="cmsg">${KTXT[kind].empty}</div></div>`; };
   function setKind(k){
@@ -2398,8 +2421,8 @@ function cardLibs(){
   const OUTH={jr:"전부 불공제 → 일반전표: 차) 업종별 비용 / 대) 253 미지급금(카드별 거래처) → 편집본 시트", buy:"공제·불공제 여부를 판단해 공제분은 57 카과·61 현과, 불공제는 일반 → 세무사랑 카드 매입 업로드 양식"};
   const setOut=o=>{ outMode=o; $("cOut").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x.dataset.o===o)); $("cOutH").textContent=OUTH[o];
     try{ localStorage.setItem("cardOut",o); }catch(_){} fKindShow(); $("cBuy").classList.toggle("hidden",kind==="etc"||kind==="bank"||o==="jr"); if(last&&kind!=="etc"&&kind!=="bank"){ last=null; empty(); } };
-  $("cOut").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b&&b.dataset.o!==outMode) setOut(b.dataset.o); });
-  $("cKind").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b&&b.dataset.k!==kind) setKind(b.dataset.k); });
+  $("cOut").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b&&b.dataset.o!==outMode&&leaveOk()) setOut(b.dataset.o); });
+  $("cKind").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b&&b.dataset.k!==kind&&leaveOk()) setKind(b.dataset.k); });
   $("cDrop").addEventListener("click",()=>$("cFile").click());
   $("cFile").addEventListener("change",e=>setFile(e.target.files[0]||null));
   ["dragenter","dragover"].forEach(ev=>$("cDrop").addEventListener(ev,e=>{e.preventDefault();$("cDrop").classList.add("on");}));
@@ -2434,7 +2457,7 @@ function cardLibs(){
     if(add.ap) m.ap=add.ap; if(add.sal) m.sal=add.sal; for(const k in add.vat||{}) m.vat[k]={...(m.vat[k]||{}),...add.vat[k]};
     localStorage.setItem(LK(n),JSON.stringify(m)); memShow(); return m; };
   const memShow=()=>{ const n=$("cName").value.trim(), c=learnCnt(learnGet(n)); $("coList").innerHTML=Object.keys(CO()).sort().map(x=>`<option value="${esc(x)}">`).join("");
-    $("cMem").innerHTML=!n?"업체명을 적어야 이 업체의 처리 방식을 기억해요":c?`✔ 「${esc(n)}」 처리 ${c}가지를 기억하고 있어요 <button type="button" id="cMemX" class="dlbtn" style="padding:2px 8px">기억 지우기</button>`:"아직 기억한 처리가 없어요. 아래에서 고친 파일을 변환하면 기억해요";
+    $("cMem").innerHTML=!n?"업체명을 적어야 이 업체의 처리 방식을 기억해요":c?`✔ 「${esc(n)}」 처리 ${c}가지를 기억하고 있어요 <button type="button" id="cMemX" class="dlbtn" style="padding:2px 8px">기억 지우기</button>`:"아직 기억한 처리가 없어요. 세무사랑 업로드용을 받으면 기억해요";
     if($("cMemX")) $("cMemX").onclick=()=>{ try{ localStorage.removeItem(LK(n)); }catch(e){} memShow(); }; };
   $("cName").addEventListener("input",memShow); $("cName").addEventListener("change",memShow);
   // 크게 만든 파일 칸: 끌어다 놓기 + 올린 파일 이름 표시
@@ -2447,7 +2470,11 @@ function cardLibs(){
   const fmt=v=>Math.round(v).toLocaleString("ko-KR");
   const opts=()=>({kind, ent, out:outMode, owner:$("bOwner").value.trim(), bankAcct:$("bAcct").value.trim(), bankCode:$("bCode").value.trim(), vend:kind==="bank"?(vend||(vendGet($("cName").value.trim())||{}).list||null):null, apAcct:(CO()[$("cName").value.trim()]||{}).ap, salAcct:(CO()[$("cName").value.trim()]||{}).sal, profile:prof, name:$("cName").value.trim(), learn:learnGet($("cName").value.trim()),
     biz:$("cBiz").value.trim(), goods:$("cGoods").value.trim(), code:$("eCode").value.trim(), expRate:parseFloat($("eExp").value), attr:$("eAttr").value, payDate:$("ePay").value});
+  const leaveOk=()=>!(last&&last.dirty)||confirm("화면에서 고친 내용을 아직 받지 않았어요. 계속하면 고친 내용이 사라져요. 계속할까요?");
+  // 고친 것을 안 받고 다시 실행하거나 창을 닫을 때 알림
+  window.addEventListener("beforeunload",e=>{ if(last&&last.dirty){ e.preventDefault(); e.returnValue=""; } });
   $("cRun").addEventListener("click",async()=>{
+    if(!leaveOk()) return;
     $("cErr").innerHTML=""; $("cRun").disabled=true; $("cRun").textContent="검토 중…";
     try{
       await cardLibs(); if(!window.XLSX) throw new Error("엑셀 읽기 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.");
@@ -2474,7 +2501,7 @@ function cardLibs(){
       const w=[!nm0?"업체명을 안 적어서 이번 처리는 기억하지 못했어요. 업체명을 적고 다시 변환하면 기억해요":"", !b?NOBIZ:"", r.noAcct?`계정과목이 빈 줄 ${r.noAcct}개`:"", r.noVend?`거래처코드가 빈 줄 ${r.noVend}개`:"", left?`거래처가 아직 확인요망(${un.join("·")})인 줄 ${left}개`:"", ent==="법인"&&r.lines.some(x=>x[2]===338)?"법인인데 인출금(338)이 들어 있는 줄이 있어요":"", r.badDate?`날짜를 못 읽은 줄 ${r.badDate}개`:"", r.off.length?`차변·대변이 안 맞는 날 ${r.off.join(", ")}`:""].filter(Boolean);
       msg(`✔ ${r.lines.length}줄을 채워 내려받았어요.${mem}${w.length?`<br><span style="color:var(--red)">⚠ ${w.map(esc).join("<br>⚠ ")}</span>`:""}`); }
     catch(err){ msg(`<span style="color:var(--red)">${esc(err.message||err)}</span>`); } finally{ $("fRun").disabled=!$("fEdit").files.length; } });
-  const dlBind=()=>$("cDl").addEventListener("click",async()=>{ try{ await CARD.download(last.out,last.o); }catch(err){ $("cErr").innerHTML=`<div class="cerr">${esc(err.message||err)}</div>`; } });
+  const dlBind=()=>$("cDl").addEventListener("click",async()=>{ try{ await CARD.download(last.out,last.o); last.dirty=false; }catch(err){ $("cErr").innerHTML=`<div class="cerr">${esc(err.message||err)}</div>`; } });
   const learnTxt=n=>n?`<div class="hint" style="margin:-6px 0 12px">이 업체에서 기억한 처리를 ${n}건에 적용했어요.</div>`:"";
   function renderBuy({out}){
     const R=out.res, nd=R.filter(x=>x.d==="불공제").length, big=R.filter(x=>x.big).length, chk=R.filter(x=>x.flag&&!x.big).length;
@@ -2501,13 +2528,14 @@ function cardLibs(){
   }
   function renderJr(L){
     const {out,o}=L, R=out.res, co=CO()[o.name]||{}, bank=out.kind==="bank";
-    const set=o.set={bizno:co.bizno||"", coName:o.name, cards:{...out.cards}, cashCode:co.cash||out.cashCode||"", bankCode:"", custCode:co.cust||out.cust||"", cardPay:co.cardPay||out.cardPay||""};
+    const set=o.set={bizno:(o.set||{}).bizno||co.bizno||$("fBiz").value||"", coName:o.name, cards:{...out.cards}, cashCode:co.cash||out.cashCode||"", bankCode:"", custCode:co.cust||out.cust||"", cardPay:co.cardPay||out.cardPay||""};
     if(out.kind==="card") for(const k in set.cards) if(!set.cards[k]&&co.cards&&co.cards[k]) set.cards[k]=co.cards[k];
     if(bank) set.bankCode=o.bankCode||((co.bankCodes||{})[out.acctNo])||out.bankCode||"";
-    const big=R.filter(x=>x.big).length, chk=R.filter(x=>x.flag&&!x.big).length;
-    const rv=R.filter(x=>x.flag).sort((a,b)=>(b.big-a.big)||(Math.abs(b.amt)-Math.abs(a.amt)));
-    const row=(x,cols)=>`<tr class="${x.big?"r-big":x.flag?"r-chk":""}">${cols}</tr>`;
-    const vcell=x=>{ if(!bank) return ""; const c=CARD.codeOf(x,parseInt(set.bankCode),parseInt(set.custCode),parseInt(set.cardPay),out.unk); return `<td>${c?esc(String(c)):""}${x.vn?" "+esc(x.vn):""}${x.hint?`<br><small>${esc(x.hint)}</small>`:""}</td>`; };
+    // 화면에서 바로 고치기 (2026-12-24): 계정·거래처를 고치면 두 엑셀에 그대로 들어감
+    const vlist=o.vend||[], vmap=new Map(vlist.map(v=>[v[0],v[1]]));
+    const code=x=>CARD.codeOf(x,parseInt(set.bankCode)||null,parseInt(set.custCode)||null,parseInt(set.cardPay)||null,out.unk);
+    const err=x=>{ if(!x.acct) return "계정이 비어 있음"; if(!(x.acct>100&&x.acct<1000)) return "계정 코드 확인"; if(!x.d8) return "날짜를 못 읽음"; if(!bank) return ""; const c=code(x); return out.unk&&c===out.unk?"거래처 확인요망":!c&&!CARD.isCost(x.acct)&&x.ck!=="bank"?"거래처가 비어 있음":""; };
+    const todo=x=>!!x.flag&&!x.ok;
     const inp=(id,v,ph,w)=>`<input type="text" class="jcode" data-k="${esc(id)}" value="${esc(v??"")}" placeholder="${ph||""}" inputmode="numeric" style="width:${w||96}px">`;
     const nO=R.filter(x=>x.dir==="출금").length, sumO=R.filter(x=>x.dir==="출금").reduce((a,x)=>a+x.amt,0), sumI=R.filter(x=>x.dir==="입금").reduce((a,x)=>a+x.amt,0);
     const codes = bank
@@ -2522,25 +2550,64 @@ function cardLibs(){
       <div class="kpis">
         <div class="kpi"><span>${bank?"전체 (입금 / 출금)":"건수"}</span><b>${R.length}</b>${bank?`<span>${R.length-nO} / ${nO}</span>`:""}</div>
         <div class="kpi"><span>${bank?"입금 / 출금 합계":"합계"}</span><b style="font-size:${bank?15:18}px">${bank?`${fmt(sumI)} / ${fmt(sumO)}`:fmt(R.reduce((a,x)=>a+x.amt,0))}</b></div>
-        <div class="kpi yel"><span>확인 필요</span><b>${chk}</b></div>
+        <div class="kpi red"><span>고칠 줄</span><b id="kErr"></b></div>
+        <div class="kpi yel"><span>확인할 줄</span><b id="kChk"></b></div>
       </div>${learnTxt(out.learned)}
-      <div class="panel"><div class="panel-h">거래처코드 · 엑셀 받기<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="dlbtn" id="cDl">⬇ 엑셀 받기 (원본·${bank?"입금·출금":"편집본"})</button></span></div>
+      <div class="panel"><div class="panel-h">엑셀 받기<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="dlbtn" id="cDl">⬇ 1차검토 엑셀</button><button class="dlbtn go" id="cGo">⬇ 세무사랑 업로드용</button></span></div>
         <div class="pbody jcodes">${codes}
-          
-          <div class="hint" id="jMiss"></div>
-          <div class="hint">${ent==="법인"?"🏢 법인":"👤 개인사업자"} · ${bank?`출금 차) 계정 / 대) ${out.bankAc} · 입금 차) ${out.bankAc} / 대) 계정`:"차) 업종별 계정 / 대) 253 미지급금"} · 고친 코드는 이 업체 이름으로 기억해요</div>
+          <div class="jrow"><span>사업자등록번호 <small>(세무사랑 양식에 들어감)</small></span>${inp("bizno",set.bizno,"숫자 10자리",130)}</div>
+          <div id="goMsg"></div>
+          <div class="hint">${ent==="법인"?"🏢 법인":"👤 개인사업자"} · ${bank?`출금 차) 계정 / 대) ${out.bankAc} · 입금 차) ${out.bankAc} / 대) 계정`:"차) 업종별 계정 / 대) 253 미지급금"} · 아래 표에서 고친 값이 두 엑셀에 그대로 들어가요</div>
         </div></div>
-      <div class="panel"><div class="panel-h">검토 필요 <span class="n">${rv.length}</span></div>
-        <div class="cscroll" style="max-height:360px"><table class="ctbl"><thead><tr><th>날짜</th>${bank?"<th>입출</th>":""}<th>내용</th><th>금액</th><th>계정</th>${bank?"<th>거래처</th>":""}<th>확인할 것</th></tr></thead><tbody>
-        ${rv.map(x=>row(x,`<td>${esc(x.date.slice(0,10))}</td>${bank?`<td>${x.dir}</td>`:""}<td>${esc(bank?x.desc:x.name)}</td><td class="n">${fmt(x.amt)}</td><td>${x.acct||"선택 필요"} ${esc(x.nm)}</td>${vcell(x)}<td>${esc(x.flag)}</td>`)).join("")||`<tr><td colspan="8" class="cmsg">검토할 건이 없어요.</td></tr>`}
-        </tbody></table></div></div>
-      <div class="panel"><div class="panel-h">전체 <span class="n">${R.length}</span></div>
-        <div class="cscroll"><table class="ctbl"><thead><tr><th>날짜</th>${bank?"<th>입출</th>":""}<th>내용</th>${bank?"":"<th>업종</th>"}<th>금액</th><th>계정</th>${bank?"<th>거래처</th>":""}<th>근거</th></tr></thead><tbody>
-        ${R.map(x=>row(x,`<td>${esc(x.date.slice(0,10))}</td>${bank?`<td>${x.dir}</td>`:""}<td>${esc(bank?x.desc:x.name)}</td>${bank?"":`<td>${esc(x.up)}</td>`}<td class="n">${fmt(x.amt)}</td><td>${x.acct||"선택 필요"} ${esc(x.nm)}</td>${vcell(x)}<td>${esc(x.why)}</td>`)).join("")}
-        </tbody></table></div></div>`;
-    const miss=()=>{ const has=x=>x.vc?1:x.ck==="bank"?parseInt(set.bankCode):x.ck==="cust"?parseInt(set.custCode):x.ck==="card"?parseInt(set.cardPay):0, nb=bank?R.filter(x=>!has(x)).length:0;
-      const m=bank?[R.some(x=>x.sal&&!x.acct)?"급여 이체 계정을 골라 주세요(안 고르면 계정 칸이 비어 있어요).":"", !parseInt(set.bankCode)?"통장 거래처코드가 비어 있어요.":"", nb?(out.unk?`확인요망(${out.unk}) ${R.filter(x=>CARD.codeOf(x,0,set.custCode,set.cardPay,out.unk)===out.unk).length}건 있어요.`:`상대 거래처를 직접 채울 줄이 ${nb}건 있어요.`):""].filter(Boolean).join(" "):out.kind==="card"?(Object.values(set.cards).some(v=>!parseInt(v))?"비어 있는 카드 거래처코드가 있어요.":""):(!parseInt(set.cashCode)?"대변 253 거래처코드가 비어 있어요.":""); $("jMiss").innerHTML=m?`<span style="color:var(--red)">⚠ ${m}${out.unk?"":" 그대로 받으면 거래처 칸이 비어 있어요."}</span>`:""; };
-    miss();
+      <div class="panel"><div class="panel-h">화면에서 바로 고치기</div>
+        <div class="etool" id="eTool"></div>
+        <div class="cscroll tall"><table class="ctbl" id="eTbl"><thead><tr><th>날짜</th>${bank?"<th>입출</th>":""}<th>내용</th>${bank?"":"<th>업종</th>"}<th>금액</th><th>계정</th>${bank?"<th>거래처</th>":""}<th>확인</th></tr></thead><tbody></tbody></table></div>
+        <datalist id="dlAcct">${Object.entries(CARD.ACCT).map(([k,v])=>`<option value="${k} ${esc(v)}">`).join("")}</datalist>
+        <datalist id="dlVend">${vlist.map(v=>`<option value="${v[0]} ${esc(v[1])}">`).join("")}</datalist></div>`;
+    const tb=$("eTbl").querySelector("tbody"), F={err:["고칠 줄",x=>!!err(x)],chk:["확인할 줄",todo],all:["전체",()=>true]};
+    if(!L.flt) L.flt=R.some(err)?"err":R.some(todo)?"chk":"all";
+    const sames=x=>R.filter(y=>y!==x&&!y.edited&&CARD.memoKey(y)===CARD.memoKey(x)&&!/\|$/.test(CARD.memoKey(x)));
+    const vname=x=>{ const c=code(x); return !c?"":x.vc===c&&x.vn?x.vn:vmap.get(+c)||(vlist.length&&x.vset&&c!==out.unk?"목록에 없는 코드":""); };
+    // 한 줄의 표시만 새로 고침 (입력 중인 칸은 건드리지 않음)
+    const paint=(tr,x)=>{ const e=err(x), a=tr.querySelector(".ed.a"), v=tr.querySelector(".ed.v");
+      tr.className=e?"r-big":todo(x)?"r-chk":"";
+      if(document.activeElement!==a) a.value=x.acct||""; a.classList.toggle("bad",/계정/.test(e)); tr.querySelector(".enm.a").textContent=x.nm||CARD.ACCT[x.acct]||"";
+      if(v){ const c=code(x); if(document.activeElement!==v) v.value=c||""; v.classList.toggle("bad",/거래처/.test(e)); const m=tr.querySelector(".enm.v"); m.textContent=x.verr||vname(x); m.title=m.textContent; m.classList.toggle("red",!!x.verr||m.textContent==="목록에 없는 코드"); }
+      const b=tr.querySelector(".okb"); b.hidden=!x.flag; b.textContent=x.ok?"✓ 확인함":"확인"; b.classList.toggle("on",!!x.ok);
+      tr.querySelector(".why").textContent=[e,x.edited?"직접 고침":"",x.flag||(x.edited?"":x.why),!x.edited&&x.hint||""].filter(Boolean).join(" · ");
+      const sm=tr.querySelector(".same"), k=x.edited&&!x.sdone?sames(x).filter(y=>y.acct!==x.acct||(bank&&code(y)!==code(x))).length:0; sm.hidden=!k; sm.textContent=`같은 내용 ${k}건도 똑같이`; };
+    const each=f=>tb.querySelectorAll("tr[data-i]").forEach(tr=>f(tr,R[+tr.dataset.i]));
+    const count=()=>{ const n1=R.filter(err).length, n2=R.filter(todo).length; $("kErr").textContent=n1; $("kChk").textContent=n2;
+      $("eAll").hidden=L.flt!=="chk"||!n2; $("eTool").querySelectorAll("button[data-f]").forEach(b=>{ const k=b.dataset.f; b.classList.toggle("on",k===L.flt); b.textContent=`${F[k][0]} ${R.filter(F[k][1]).length}`; }); };
+    const draw=()=>{ const q=(L.q||"").replace(/\s/g,"").toLowerCase(), hit=x=>!q||[x.desc,x.memo,x.name,x.amt,x.date,x.acct,x.nm,bank?code(x):"",bank?vname(x):""].join("|").replace(/\s/g,"").toLowerCase().includes(q.replace(/,/g,""));
+      tb.innerHTML=R.map((x,i)=>({x,i})).filter(({x})=>F[L.flt][1](x)&&hit(x)).map(({x,i})=>`<tr data-i="${i}"><td>${esc(x.date.slice(0,10))}</td>${bank?`<td>${x.dir}</td>`:""}<td class="tx">${esc(bank?x.desc:x.name)}<span class="why"></span><button type="button" class="same" hidden></button></td>${bank?"":`<td>${esc(x.up)}</td>`}<td class="n">${fmt(x.amt)}</td><td><input class="ed a" list="dlAcct" aria-label="계정"><span class="enm a"></span></td>${bank?`<td><input class="ed v" list="dlVend" aria-label="거래처" placeholder="코드·이름"><span class="enm v"></span></td>`:""}<td><button type="button" class="okb"></button></td></tr>`).join("")||`<tr><td colspan="8" class="cmsg">${L.flt==="err"?"고칠 줄이 없어요. 세무사랑 업로드용을 바로 받으셔도 돼요.":L.flt==="chk"?"확인할 줄이 없어요.":"맞는 줄이 없어요."}</td></tr>`;
+      each(paint); count(); };
+    $("eTool").innerHTML=Object.keys(F).map(k=>`<button type="button" data-f="${k}"></button>`).join("")+`<button type="button" id="eAll" hidden>보이는 줄 모두 확인함</button><input type="text" id="eQ" placeholder="내용·금액·거래처 찾기" value="${esc(L.q||"")}">`;
+    $("eTool").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; if(b.id==="eAll"){ each((tr,x)=>{ if(x.flag) x.ok=true; }); touch(); each(paint); count(); } else { L.flt=b.dataset.f; draw(); } });
+    $("eQ").addEventListener("input",e=>{ L.q=e.target.value; draw(); });
+    const touch=()=>{ L.dirty=true; $("goMsg").innerHTML=""; };
+    const setA=(x,t)=>{ const v=parseInt(t)||(Object.entries(CARD.ACCT).find(([,n])=>n===t.trim())||[])[0]; x.acct=+v||null; x.nm=CARD.ACCT[x.acct]||""; x.ap=x.sal=false; x.edited=true; x.sdone=false; x.ok=true; };
+    const setV=(x,t)=>{ t=t.trim(); x.verr=""; let c=null; if(/^\d+/.test(t)) c=parseInt(t); else if(t&&t!==out.unk){ const h=CARD.findVend(vlist,t); if(h.length===1) c=h[0][0]; else { x.verr=h.length?`「${t}」 ${h.length}곳 → 코드로 입력`:`「${t}」 목록에 없음`; return false; } }
+      else if(t) c=t; x.vc=c; x.vn=vmap.get(c)||""; x.vset=true; x.hint=""; x.edited=true; x.sdone=false; x.ok=true; return true; };
+    tb.addEventListener("change",e=>{ const el=e.target, tr=el.closest("tr[data-i]"); if(!tr||!el.classList.contains("ed")) return; const x=R[+tr.dataset.i];
+      if(el.classList.contains("a")) setA(x,el.value); else if(!setV(x,el.value)){ paint(tr,x); el.classList.add("bad"); return; }
+      const c=bank&&code(x); if(el.classList.contains("a")) el.value=x.acct||""; else el.value=c||""; touch(); each(paint); count(); });
+    tb.addEventListener("focusin",e=>{ if(e.target.classList.contains("ed")) e.target.select(); });
+    tb.addEventListener("keydown",e=>{ if(e.key!=="Enter"||!e.target.classList.contains("ed")||e.isComposing) return; e.preventDefault(); const all=[...tb.querySelectorAll(e.target.classList.contains("a")?".ed.a":".ed.v")], nx=all[all.indexOf(e.target)+(e.shiftKey?-1:1)]; e.target.blur(); if(nx) nx.focus(); });
+    tb.addEventListener("click",e=>{ const tr=e.target.closest("tr[data-i]"); if(!tr) return; const x=R[+tr.dataset.i];
+      if(e.target.closest(".okb")){ x.ok=!x.ok; touch(); paint(tr,x); count(); }
+      else if(e.target.closest(".same")){ sames(x).forEach(y=>{ y.acct=x.acct; y.nm=x.nm; y.ap=y.sal=false; if(bank){ y.vc=code(x); y.vn=vname(x); y.vset=true; y.hint=""; } y.edited=y.ok=y.sdone=true; }); x.sdone=true; touch(); each(paint); count(); } });
+    draw();
+    // 세무사랑 업로드용: 남은 문제가 없으면 바로, 있으면 알려 주고 고를 수 있게
+    const top=()=>[bank&&!parseInt(set.bankCode)?"통장 거래처코드가 비어 있어요":"", out.kind==="card"&&Object.values(set.cards).some(v=>!parseInt(v))?"비어 있는 카드 거래처코드가 있어요":"", out.kind==="cash"&&!parseInt(set.cashCode)?"대변 253 거래처코드가 비어 있어요":"", R.some(x=>x.sal&&!x.acct)?"급여 이체 계정을 골라 주세요":"", String(set.bizno||"").replace(/\D/g,"").length!==10?"사업자등록번호 10자리를 적어 주세요 (올릴 회사 번호와 같아야 해요)":""].filter(Boolean);
+    const give=async()=>{ const m=$("goMsg"), nm=o.name.trim(), biz=String(set.bizno||"").replace(/\D/g,""), [lab]=F_USE[out.kind];
+      try{ await CARD.formDownload(CARD.jrLines(out,set),biz.length===10?biz:"",`일반전표전송_${ent}_${lab}${nm?"_"+nm.replace(/[\\/:*?"<>|]/g,""):""}.xls`); L.dirty=false;
+        let mem=""; if(nm){ try{ const un=vlist.filter(v=>/거래처확인|확인요망|미확인|확인필요/.test(String(v[1]).replace(/\s/g,""))).map(v=>v[0]), a=CARD.learnScreen(out,set,un,x=>!!err(x)||todo(x)); learnSave(nm,a); mem=`<br>고친 처리는 「${esc(nm)}」 이름으로 기억했어요. 확인이 남은 줄은 기억하지 않아요.`; }catch(e){ mem="<br>브라우저 저장 공간 문제로 기억하지는 못했어요."; } } else mem="<br>업체명을 안 적어서 기억하지는 못했어요.";
+        m.innerHTML=`<div class="outbox good">✔ ${R.length*2}줄을 세무사랑 양식으로 내려받았어요.${mem}</div>`; }
+      catch(e){ m.innerHTML=`<div class="outbox">${esc(e.message||e)}</div>`; } };
+    $("cGo").addEventListener("click",()=>{ const t=top(), e=R.filter(err).length, c=R.filter(todo).length; if(!t.length&&!e&&!c) return give();
+      $("goMsg").innerHTML=`<div class="outbox">${[...t.map(esc), e?`고칠 줄이 ${e}건 남아 있어요 (계정·거래처가 비었거나 확인요망)`:"", c?`확인할 줄이 ${c}건 남아 있어요`:""].filter(Boolean).map(x=>"⚠ "+x).join("<br>")}<br>${e||c?`<button type="button" class="dlbtn" id="goSee">남은 줄 보기</button>`:""}<button type="button" class="dlbtn ghost" id="goAny">이대로 받기</button></div>`;
+      if($("goSee")) $("goSee").onclick=()=>{ L.flt=e?"err":"chk"; L.q=""; $("eQ").value=""; draw(); $("eTool").scrollIntoView({behavior:"smooth",block:"start"}); }; $("goAny").onclick=give; });
     if($("jSal")) $("jSal").addEventListener("change",ev=>{ const v=+ev.target.value||null; coPatch(o.name,{sal:v}); out.salAcct=v; o.bankCode=set.bankCode; out.cust=parseInt(set.custCode)||out.cust; out.cardPay=parseInt(set.cardPay)||out.cardPay;
       R.forEach(x=>{ if(x.sal){ x.acct=v; x.nm=CARD.ACCT[v]||""; x.why=v?`급여 → ${x.nm}`:"급여 계정을 아직 안 고름"; x.flag=v?"":CARD.SAL_FLAG; } }); renderJr(L); });
     if($("jAp")) $("jAp").addEventListener("change",ev=>{ const v=+ev.target.value; coPatch(o.name,{ap:v}); out.apAcct=v; o.bankCode=set.bankCode; out.cust=parseInt(set.custCode)||out.cust; out.cardPay=parseInt(set.cardPay)||out.cardPay;
@@ -2551,9 +2618,9 @@ function cardLibs(){
       else if(k==="cust"){ set.custCode=v; coPatch(o.name,{cust:v}); }
       else if(k==="cardPay"){ set.cardPay=v; coPatch(o.name,{cardPay:v}); }
       else if(k==="cash"){ set.cashCode=v; coPatch(o.name,{cash:v}); }
-      else if(k==="bizno"){ set.bizno=v; coPatch(o.name,{bizno:v}); }
+      else if(k==="bizno"){ set.bizno=v; $("fBiz").value=v; if(v.replace(/\D/g,"").length===10) coPatch(o.name,{bizno:v.replace(/\D/g,"")}); }
       else if(k.startsWith("card:")){ set.cards[k.slice(5)]=v; coPatch(o.name,{cards:{...(CO()[o.name]||{}).cards,[k.slice(5)]:v}}); }
-      miss();
+      $("goMsg").innerHTML=""; each(paint); count();
     }));
     dlBind();
   }
